@@ -1,6 +1,20 @@
 # FuelLog changelog
 
-## Phase 4 — Chart aggregation and accuracy (pending owner review/merge)
+## Phase 5 — Trends and visualizations (pending owner review/merge)
+
+- Replaced the overlapping old chart screens with one Trends page containing separate calorie (blue), protein (green), and weight (amber) cards, one 7D/1M/3M/6M/1Y selector, previous/next period controls and Back to latest. Period navigation uses contiguous covered dates and reverses exact anchors; changing range returns to latest.
+- Calories/protein use zero-based daily bars for 7D, weekly daily averages for 1M/3M, and monthly daily averages for 6M/1Y. Show the known-day mean and coverage; zero is explicitly marked with a baseline dot, unknown/unlogged values are blank, and current-day buckets have a lighter bar and asterisk. Dashed recorded targets appear only where applicable.
+- Weight uses original measurements as dots and the calculated seven-day rolling average on short ranges; weekly/monthly means on longer ranges. All weight trend segments are straight, no smoothing or gap bridging. Weight is not artificially zero-based.
+- Tap the plot or open the keyboard-accessible View data list for date ranges, metric-specific values/coverage, partial-period and goal details; daily intake can open the corresponding Today log. Show helpful empty/data-unavailable states, and the list remains accessible if Chart.js is unavailable.
+- Keep weight logging and history in a dedicated expandable section with a Log weight shortcut. Retain Today, Goals, existing food/weight/history records, palette and local-only storage. No swipe gestures added; visible controls are sufficient.
+
+### Verification
+
+Run `node --test tests/*.test.cjs`: 42 passed, including adapted integration assertions and seven new tests for all five ranges, contiguous navigation, chart datasets and zero/gap semantics, recorded weights/rolling averages, goal references, tap drill-down/daily-log navigation, fallback and dark-mode configurations. Static markup nesting, unique IDs, label targets and all three chart canvases checked; `git diff --check` passed. Automated app checks use test doubles. Chromium could not launch (missing binary), so actual Chart.js drawing, representative iPhone-width rendering and real iPhone touch remain unverified.
+
+Manual review: use the Trends page at each range and switch periods; inspect zeros, missing days and today's bucket; tap a daily bar and return to its food log; open View data, log weight, and review weight history and Goals in both light/dark modes. Do not clear local storage. Phase 6 waits for merge and owner authorization.
+
+## Phase 4 — Chart aggregation and accuracy (merged, PR #5)
 
 - Built and tested `FuelData.buildTrendData` and the app adapter `getTrendData(range, end)` for 7D, 1M, 3M, 6M and 1Y, with daily, weekly (Monday–Sunday) and calendar-month buckets. Ranges include the selected end day; longer ranges subtract calendar months from the exclusive next day, clamping month ends. Partial buckets carry natural and actual dates, eligible days and current-day flags.
 - Calories and protein are independently averaged across days with known totals for that metric. Missing days, unknown nutrients and unreadable records are tracked separately; explicit zeros count. Today is included where values are known but is flagged as potentially incomplete. Means remain unrounded until display.
@@ -12,7 +26,7 @@
 
 Run `node --test tests/*.test.cjs`: 35 tests passed, including 12 new tests covering ranges, partial periods, DST/time zones, missing nutrients, zero, coverage, weighted daily averages, weight rolling/period means, goal history, atomic goal saves and unreadable storage. Static markup nesting, unique IDs and input labels checked; `git diff --check` passed. App tests use test doubles. Browser rendering and iPhone behavior are not verified (Chromium binary unavailable).
 
-Manual review: verify old logs, weight and goals are still present; save your existing goals to begin history when desired, visit Trends and check the current-day label and target references. No need to clear storage. Phase 5 waits for merge and owner authorization.
+Manual review: verify old logs, weight and goals are still present; save your existing goals to begin history when desired, visit Trends and check the current-day label and target references. No need to clear storage. Phase 5 began after merge and owner authorization.
 
 ## Phase 3 — Food logging experience (merged, PR #4)
 
