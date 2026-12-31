@@ -29,7 +29,7 @@ function setup() {
   const sandbox = { FuelData:core, Date, Math,
     localStorage:{getItem(k){if(failRead)throw Error('read failure');return map.get(k)??null},setItem(k,v){if(fail)throw Error('quota');map.set(k,v)}},
     document:{getElementById:element,createElement:()=>element('created'),addEventListener(){},querySelectorAll(){return []},body:{appendChild(){}}},
-    window:{addEventListener(){},scrollTo(){},matchMedia(){return {matches:false}}},
+    window:{confirm(){return true},addEventListener(){},scrollTo(){},matchMedia(){return {matches:false}}},
     Chart: class {constructor(ctx,config){charts.push(config)} destroy(){}}, setInterval(){},setTimeout(){},
   };
   vm.createContext(sandbox); vm.runInContext(source,sandbox);
@@ -179,4 +179,75 @@ test('incomplete totals do not show a misleading remaining amount', () => {
   assert.match(html,/Incomplete total/);
   assert.doesNotMatch(html,/140 g remaining/);
   assert.match(html,/totals marked \+ are partial/);
+});
+test('recents and favorites quick-add one serving, undo only the latest food action', () => {
+  const a=setup(), key='fl_food_'+a.date;
+  assert.match(a.element('recents-list').innerHTML,/Log one serving of Zero/);
+  a.run("toggleFavorite('recent',0)");
+  assert.deepEqual(JSON.parse(a.map.get('fl_favorites')),[{name:'Zero',protein:0,calories:0}]);
+  assert.equal(a.element('recents-panel').hidden,true);
+  a.run("quickAdd('favorite',0);quickAdd('favorite',0)");
+  assert.equal(JSON.parse(a.map.get(key)).length,4);
+  assert.equal(JSON.parse(a.map.get(key))[3].qty,1);
+  assert.equal(a.element('food-undo').hidden,false);
+  a.run('undoFood();undoFood()');
+  assert.equal(JSON.parse(a.map.get(key)).length,3);
+  assert.equal(a.element('food-undo').hidden,true);
+  a.run("toggleFavorite('favorite',0)");
+  assert.deepEqual(JSON.parse(a.map.get('fl_favorites')),[]);
+  assert.equal(JSON.parse(a.map.get(key)).length,3);
+});
+test('adjust portions, preview totals, save favorite and edit without rewriting the favorite', () => {
+  const a=setup(), key='fl_food_'+a.date;
+  a.run("prepareQuick('recent',0)");
+  a.element('food-name').value='Lunch';a.element('food-protein').value='20';a.element('food-calories').value='160';
+  a.element('qty-input').value='1.5';a.element('save-favorite').checked=true;
+  a.run('updatePortionPreview()');
+  assert.match(a.element('portion-preview').textContent,/240 kcal · 30g protein/);
+  a.run('addFood()');
+  const before=JSON.parse(a.map.get(key))[2];
+  assert.deepEqual([before.qty,before.protein,before.calories,before.perProtein],[1.5,30,240,20]);
+  a.run('editFood(foodLog[2].id)');
+  assert.equal(a.element('food-protein').value,20);
+  assert.equal(a.run('stepLogDate(-1)'),false);
+  a.element('qty-input').value='0.5';a.run('addFood()');
+  const after=JSON.parse(a.map.get(key))[2];
+  assert.deepEqual([after.id,after.protein,after.calories],[before.id,10,80]);
+  assert.deepEqual(JSON.parse(a.map.get('fl_favorites')),[{name:'Lunch',protein:20,calories:160}]);
+  a.run('undoFood()');assert.deepEqual(JSON.parse(a.map.get(key))[2],before);
+});
+test('historical repeat copies exact totals into Today and deletion undo restores original order', () => {
+  const a=setup(), key='fl_food_'+a.date, past=core.shiftDate(a.date,-1), pastKey='fl_food_'+past;
+  const original=[{name:'Old',qty:3,protein:null,calories:100},{name:'Other',protein:0,calories:0}];
+  a.map.set(pastKey,JSON.stringify(original));
+  a.run('stepLogDate(-1);repeatFood(foodLog[0].id)');
+  assert.equal(a.map.get(pastKey),JSON.stringify(original));
+  const copy=JSON.parse(a.map.get(key))[2];
+  assert.deepEqual([copy.name,copy.qty,copy.protein,copy.calories],['Old',3,null,100]);
+  a.run('undoFood()');assert.equal(JSON.parse(a.map.get(key)).length,2);
+  const migrated=core.migrateFoodLog(original,past);
+  a.run('removeFood(foodLog[0].id)');
+  assert.equal(JSON.parse(a.map.get(pastKey)).length,1);
+  a.run('selectLogDate(todayKey());undoFood()');
+  assert.deepEqual(JSON.parse(a.map.get(pastKey)),migrated);
+});
+test('failed edits, quick-add, favorites and undo do not claim a successful write', () => {
+  const a=setup(), key='fl_food_'+a.date, old=a.map.get(key);
+  a.failWrites(true);a.run("quickAdd('recent',0);toggleFavorite('recent',0)");
+  assert.equal(a.map.get(key),old);assert.equal(a.map.has('fl_favorites'),false);
+  assert.equal(a.run('undoAction'),null);
+  a.run('editFood(foodLog[1].id)');a.element('qty-input').value='0.5';a.run('addFood()');
+  assert.equal(a.map.get(key),old);assert.equal(a.element('food-form-card').hidden,false);
+  a.failWrites(false);a.run('addFood()');const saved=a.map.get(key);
+  a.failWrites(true);a.run('undoFood()');assert.equal(a.map.get(key),saved);
+  assert.equal(a.element('food-undo').hidden,false);
+  a.failWrites(false);a.run('undoFood()');
+  assert.deepEqual(JSON.parse(a.map.get(key)),core.migrateFoodLog(a.original,a.date));
+});
+test('legacy name-only edit preserves historical totals and undo restores the snapshot', () => {
+  const a=setup(),key='fl_food_'+a.date;
+  a.run('editFood(foodLog[1].id)');a.element('food-name').value='Renamed';a.run('addFood()');
+  const entry=JSON.parse(a.map.get(key))[1];
+  assert.deepEqual([entry.name,entry.protein,entry.calories,entry.qty],['Renamed',10,50,2]);
+  a.run('undoFood()');assert.deepEqual(JSON.parse(a.map.get(key)),core.migrateFoodLog(a.original,a.date));
 });
