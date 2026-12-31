@@ -23,7 +23,8 @@ test('calendar arithmetic handles leap days, DST and year boundaries', () => {
 test('food validates explicit zero, unknown values and portions', () => {
   assert.deepEqual(data.foodValues('0','100',2), { protein:0, calories:100, totalProtein:0, totalCalories:200 });
   assert.deepEqual(data.foodValues('','100',1), { protein:null, calories:100, totalProtein:null, totalCalories:100 });
-  for (const args of [['','',1],['-1','20',1],['Infinity','20',1],['20','20',0],['20','20',1.5],['20','20',100]]) assert.throws(() => data.foodValues(...args));
+  for (const args of [['','',1],['-1','20',1],['Infinity','20',1],['20','20',0],['20','20',0.001],['20','20',100]]) assert.throws(() => data.foodValues(...args));
+  assert.deepEqual(data.foodValues('12','100',1.5), {protein:12,calories:100,totalProtein:18,totalCalories:150});
   assert.equal(data.foodValues('12.25','12.5',2).totalProtein, 24.5);
   assert.throws(() => data.numberInput('NaN'));
 });
@@ -64,4 +65,15 @@ test('browser storage exceptions propagate instead of claiming success', () => {
 });
 test('food text is escaped in HTML text and attribute contexts', () => {
   assert.equal(data.escapeHTML('<img src=x onerror="evil()"> & \''),'&lt;img src=x onerror=&quot;evil()&quot;&gt; &amp; &#39;');
+});
+test('per-serving snapshots preserve unknowns, legacy totals and favorite identity', () => {
+  const legacy = {name:'Rice',qty:3,protein:null,calories:100};
+  assert.deepEqual(data.templateFromEntry(legacy),{name:'Rice',protein:null,calories:100/3});
+  const entry=data.makeFoodEntry('Rice',data.foodValues('','123',0.5),0.5,'id');
+  assert.deepEqual(entry,{id:'id',name:'Rice',protein:null,calories:62,qty:0.5,perProtein:null,perCalories:123});
+  assert.deepEqual(data.templateFromEntry(entry),{name:'Rice',protein:null,calories:123});
+  assert.notEqual(data.templateKey({name:'Rice',protein:0,calories:123}),data.templateKey(data.templateFromEntry(entry)));
+  const s=storage({'fl_favorites':'{broken'});
+  assert.throws(()=>data.write(s,'fl_favorites',[]));
+  assert.equal(s.getItem('fl_favorites'),'{broken');
 });

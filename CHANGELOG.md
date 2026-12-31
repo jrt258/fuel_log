@@ -1,6 +1,20 @@
 # FuelLog changelog
 
-## Phase 2 — Today screen and navigation (pending owner review/merge)
+## Phase 3 — Food logging experience (pending owner review/merge)
+
+- Added visible scrollable favorites and recents, one-tap logging of one serving, and a separate Adjust action. Favorites are stored in a new localStorage key; they do not change historical entries.
+- Added fractional servings (0.01–99), explicit per-serving inputs and total preview. New records store per-serving nutrition alongside their logged totals; legacy per-serving amounts are derived from existing rounded totals when needed.
+- Tap an entry to edit its name, nutrition or serving amount in place on its original date. The row menu also offers Repeat today, Favorite and Remove. Repeating a past entry copies its exact saved totals, including unknown values.
+- Undo the most recent successful food add, edit or removal during the current page session, even after navigating to another day. Undo does not reverse changes to the separate favorites/recents lists. Failed storage writes leave the draft or undo available and show feedback.
+- Preserved existing date keys, weight and goal functions, chart design and local-only storage. Moving a food between calendar days is not included.
+
+### Verification
+
+Run `node --test tests/*.test.cjs`: 23 tests passed, including six additional tests for fractional servings, snapshots, quick-add, favorites, editing, repeat, undo and failed writes. Checked static markup nesting, unique IDs and input labels; `git diff --check` passed. App tests use test doubles, not a browser. The available Chromium executable could not launch; actual iPhone rendering, touch and keyboard remain manual checks.
+
+Manual review: favorite a disposable food, quick-add it, undo, adjust to half a serving, save, edit and undo; repeat a historical entry to Today; remove and undo. Verify existing history, favorites after refresh, light/dark mode, keyboard and charts. Do not clear browser data. Phase 4 waits for this PR to merge and owner approval.
+
+## Phase 2 — Today screen and navigation (merged, PR #3)
 
 - Reorganized Today around calorie and protein cards, optional targets, neutral remaining/above-target values and progress bars for known totals. Historical dates explicitly use current targets; unknown values do not imply a confirmed difference.
 - Added previous/next date buttons, native calendar and Back to today; totals, log, selected date and entry destination stay in sync. Future dates are blocked.
@@ -12,7 +26,7 @@
 
 Run `node --test tests/*.test.cjs`. All 17 tests passed, including 12 previous tests and five new app-flow checks. Checked markup IDs, document nesting, input label targets and chart placement. Browser rendering, dynamic viewport behavior, and actual iPhone Safari are not verified (Chromium executable lacks its underlying binary). Automated app logic tests use test doubles.
 
-Manual review after merge: open Today; navigate to yesterday, open the date picker, return to today, add/remove a disposable entry; visit Trends > Intake and Weight and verify the existing charts and weight history; change a goal and confirm Today updates; verify light/dark mode and the iPhone keyboard. Do not clear browser data. Phase 3 waits for owner approval after merge.
+Manual review after merge: open Today; navigate to yesterday, open the date picker, return to today, add/remove a disposable entry; visit Trends > Intake and Weight and verify the existing charts and weight history; change a goal and confirm Today updates; verify light/dark mode and the iPhone keyboard. Do not clear browser data. Phase 3 began after merge and owner approval.
 
 ## Phase 1 — Data integrity and reliability (merged, PR #2)
 

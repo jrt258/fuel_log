@@ -39,7 +39,7 @@
     const protein = numberInput(proteinRaw, { optional: true, max: Number.MAX_SAFE_INTEGER / 990 });
     const calories = numberInput(caloriesRaw, { optional: true, max: Number.MAX_SAFE_INTEGER / 99 });
     if (protein === null && calories === null) throw new Error('Enter calories, protein, or both.');
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new Error('Quantity must be between 1 and 99.');
+    if (!Number.isFinite(quantity) || quantity < 0.01 || quantity > 99) throw new Error('Servings must be between 0.01 and 99.');
     return { protein, calories, totalProtein: protein === null ? null : Math.round(protein * quantity * 10) / 10,
       totalCalories: calories === null ? null : Math.round(calories * quantity) };
   }
@@ -47,9 +47,9 @@
   const nutrient = n => n == null || finite(n);
   const record = o => o && typeof o === 'object' && !Array.isArray(o);
   function validStored(key, value) {
-    if (key.startsWith('fl_food_') || key === 'fl_recent') {
+    if (key.startsWith('fl_food_') || key === 'fl_recent' || key === 'fl_favorites') {
       return Array.isArray(value) && value.every(f => record(f) && typeof f.name === 'string' &&
-        nutrient(f.protein) && nutrient(f.calories) && (f.qty == null || finite(f.qty)));
+        nutrient(f.protein) && nutrient(f.calories) && nutrient(f.perProtein) && nutrient(f.perCalories) && (f.qty == null || finite(f.qty)));
     }
     if (key === 'fl_weight') return Array.isArray(value) && value.every(w => record(w) && !!calendarDate(w.date) && finite(w.weight));
     if (key === 'fl_goals') return record(value) && ['protein','calories','weight'].every(k => value[k] == null || finite(value[k]));
@@ -77,6 +77,20 @@
       return { ...entry, id };
     });
   }
+  // Existing entries contain rounded totals; only new entries store original per-serving values.
+  function templateFromEntry(entry) {
+    const qty = Number.isFinite(entry.qty) && entry.qty > 0 ? entry.qty : 1;
+    return { name: entry.name,
+      protein: Object.hasOwn(entry, 'perProtein') ? entry.perProtein : entry.protein == null ? null : entry.protein / qty,
+      calories: Object.hasOwn(entry, 'perCalories') ? entry.perCalories : entry.calories == null ? null : entry.calories / qty };
+  }
+  function makeFoodEntry(name, values, qty, id) {
+    return { id, name, protein: values.totalProtein, calories: values.totalCalories,
+      qty, perProtein: values.protein, perCalories: values.calories };
+  }
+  function templateKey(item) {
+    return JSON.stringify([item.name.trim().toLowerCase(), item.protein ?? null, item.calories ?? null]);
+  }
   function summarize(entries) {
     const result = { protein: null, calories: null, knownProtein: 0, knownCalories: 0, missingProtein: 0, missingCalories: 0, count: entries.length };
     for (const f of entries) {
@@ -92,7 +106,7 @@
   function escapeHTML(value) {
     return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   }
-  const api = { localDateKey, calendarDate, shiftDate, dateRange, validLogDate, numberInput, foodValues, read, write, migrateFoodLog, summarize, escapeHTML };
+  const api = { localDateKey, calendarDate, shiftDate, dateRange, validLogDate, numberInput, foodValues, read, write, migrateFoodLog, templateFromEntry, makeFoodEntry, templateKey, summarize, escapeHTML };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FuelData = api;
 })(globalThis);
