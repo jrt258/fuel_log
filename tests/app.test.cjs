@@ -251,3 +251,33 @@ test('legacy name-only edit preserves historical totals and undo restores the sn
   assert.deepEqual([entry.name,entry.protein,entry.calories,entry.qty],['Renamed',10,50,2]);
   a.run('undoFood()');assert.deepEqual(JSON.parse(a.map.get(key)),core.migrateFoodLog(a.original,a.date));
 });
+test('goal saves atomically begin history and historical chart targets are not fabricated', () => {
+  const a=setup(), old=a.map.get('fl_goals');
+  a.run('renderIntakeChart()');
+  assert.equal(a.charts.at(-1).data.datasets.length,2);
+  a.run('loadGoalsForm()');a.failWrites(true);a.run('saveGoals()');
+  assert.equal(a.map.get('fl_goals'),old);
+  a.failWrites(false);a.run('saveGoals()');
+  const history=JSON.parse(a.map.get('fl_goals')).goalHistory;
+  assert.deepEqual(history,[{date:a.date,protein:150,calories:2200,weight:170}]);
+  a.run('renderIntakeChart()');
+  const target=a.charts.at(-1).data.datasets.find(d=>d.label==='Recorded protein target');
+  assert.deepEqual(Array.from(target.data),[null,null,null,null,null,null,150]);
+  assert.equal(a.charts.at(-1).data.labels.at(-1),'Today*');
+  a.element('goal-protein').value='160';a.run('saveGoals()');
+  assert.deepEqual(JSON.parse(a.map.get('fl_goals')).goalHistory,[{date:a.date,protein:160,calories:2200,weight:170}]);
+});
+test('trend adapter uses live local logs and distinguishes unreadable data from unlogged days', () => {
+  const a=setup(), yesterday=core.shiftDate(a.date,-1);
+  a.map.set('fl_food_'+yesterday,'{broken');
+  const r=a.run("getTrendData('7D')");
+  assert.equal(r.summary.intake.loggedDays,1);
+  assert.equal(r.summary.intake.unreadableDays,1);
+  assert.equal(r.summary.intake.unloggedDays,5);
+  assert.deepEqual(r.summary.intake.protein,{value:10,knownDays:1,unknownDays:0});
+  assert.equal(r.weightDataAvailable,true);
+  a.map.set('fl_weight','{broken');a.map.set('fl_goals','{broken');
+  const failed=a.run("getTrendData('7D')");
+  assert.equal(failed.weightDataAvailable,false);assert.equal(failed.goalHistoryAvailable,false);
+  assert.equal(a.map.get('fl_food_'+yesterday),'{broken');
+});
