@@ -17,7 +17,7 @@ This roadmap records the agreed six-branch plan and the follow-up polish work. E
 | 5 | `feature/trends-screen` | Merged | [PR #6](https://github.com/jrt258/fuel_log/pull/6) |
 | 6 | `feature/ios-polish` | Merged | [PR #7](https://github.com/jrt258/fuel_log/pull/7) |
 | 7 | `fix/mobile-polish` | Merged | [PR #8](https://github.com/jrt258/fuel_log/pull/8) |
-| 8 | `feature/logging-refinements` | Implemented; awaiting owner review/merge | PR pending |
+| 8 | `feature/logging-refinements` | Implemented; awaiting owner review/merge | [PR #9](https://github.com/jrt258/fuel_log/pull/9) |
 | 9 | `feature/offline-reliability` | Planned; not started | — |
 
 **Next checkpoint:** Review and merge Phase 8, then authorize Phase 9 separately. The original six phases and follow-up mobile polish are merged. Final manual iPhone checks remain necessary.
