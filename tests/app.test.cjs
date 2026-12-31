@@ -123,8 +123,8 @@ test('date arrows and calendar change totals and food log together, never select
   a.run('stepLogDate(-1)');
   assert.equal(a.element('food-date').value,yesterday);
   assert.match(a.element('food-list-card').innerHTML,/Yesterday/);
-  assert.match(a.element('metrics-grid').innerHTML,/2,180 kcal remaining/);
-  assert.match(a.element('metrics-grid').innerHTML,/current target/);
+  assert.match(a.element('metrics-grid').innerHTML,/No target recorded/);
+  assert.doesNotMatch(a.element('metrics-grid').innerHTML,/current target|2,180 kcal remaining|role="progressbar"/);
   assert.equal(a.element('log-date-badge').textContent,'1 item');
   assert.equal(a.element('next-day').disabled,false);
   assert.equal(a.element('return-today').hidden,false);
@@ -134,7 +134,7 @@ test('date arrows and calendar change totals and food log together, never select
   assert.equal(a.element('food-date').value,a.date);
   a.run("selectLogDate('2020-01-01')");
   assert.match(a.element('food-list-card').innerHTML,/No food logged/);
-  assert.match(a.element('metrics-grid').innerHTML,/No food logged/);
+  assert.match(a.element('metrics-grid').innerHTML,/No target recorded/);
   a.run('selectLogDate(todayKey())');
   assert.equal(a.element('day-title').textContent,'Today');
 });
@@ -204,7 +204,7 @@ test('adjust portions, preview totals, save favorite and edit without rewriting 
   a.element('food-name').value='Lunch';a.element('food-protein').value='20';a.element('food-calories').value='160';
   a.element('qty-input').value='1.5';a.element('save-favorite').checked=true;
   a.run('updatePortionPreview()');
-  assert.match(a.element('portion-preview').textContent,/240 kcal · 30g protein/);
+  assert.match(a.element('portion-preview').textContent,/240 kcal · 30 g protein/);
   a.run('addFood()');
   const before=JSON.parse(a.map.get(key))[2];
   assert.deepEqual([before.qty,before.protein,before.calories,before.perProtein],[1.5,30,240,20]);
@@ -441,4 +441,108 @@ test('startup completes pending recovery before exposing food data', () => {
   assert.equal(a.map.get(key),raw);
   assert.equal(a.map.has(core.restoreJournalKey),false);
   assert.match(a.element('food-list-card').innerHTML,/Recovered/);
+});
+
+
+test('daily cards use effective recorded goals, including progress, not the newest goals', () => {
+  const today=core.localDateKey(), yesterday=core.shiftDate(today,-1), start=core.shiftDate(today,-3);
+  const history=[{date:start,calories:2000,protein:100,weight:170},{date:today,calories:2500,protein:160,weight:170}];
+  const recorded=JSON.stringify({...history.at(-1),goalHistory:history});
+  const pastFood=JSON.stringify([{name:'Meal',calories:1000,protein:25}]);
+  const a=setup({initial:{fl_goals:recorded,['fl_food_'+yesterday]:pastFood}});
+  assert.match(a.element('metrics-grid').innerHTML,/of 2,500 kcal target/);
+  a.run('stepLogDate(-1)');
+  const html=a.element('metrics-grid').innerHTML;
+  assert.match(html,/of 2,000 kcal target/);
+  assert.match(html,/1,000 kcal remaining/);
+  assert.match(html,/of 100 g target/);
+  assert.match(html,/75 g remaining/);
+  assert.match(html,/aria-valuenow="50"/);
+  assert.match(html,/aria-valuenow="25"/);
+  assert.doesNotMatch(html,/current target|2,500 kcal|160 g target/);
+  // The date before the first snapshot has no known comparison.
+  a.run(`selectLogDate('${core.shiftDate(start,-1)}')`);
+  assert.match(a.element('metrics-grid').innerHTML,/No target recorded/);
+  assert.doesNotMatch(a.element('metrics-grid').innerHTML,/remaining|above target|role="progressbar"/);
+  // Browsing does not migrate or rewrite the food or goal records.
+  assert.equal(a.map.get('fl_goals'),recorded);
+  assert.equal(a.map.get('fl_food_'+yesterday),pastFood);
+  // New goal save cannot rewrite the earlier day's comparison.
+  a.run('loadGoalsForm()'); a.element('goal-calories').value='2600'; a.run('saveGoals()');
+  a.run('selectLogDate(todayKey())');
+  assert.match(a.element('metrics-grid').innerHTML,/of 2,600 kcal target/);
+  a.run('stepLogDate(-1)');
+  assert.match(a.element('metrics-grid').innerHTML,/of 2,000 kcal target/);
+  assert.equal(a.run("getTrendData('7D').intake.at(-2).goals.calories.value"),2000);
+});
+
+test('a recorded unset target is distinct from a day without history', () => {
+  const today=core.localDateKey(), yesterday=core.shiftDate(today,-1);
+  const a=setup({initial:{fl_goals:JSON.stringify({calories:2200,protein:150,weight:170,goalHistory:[{date:yesterday,calories:0,protein:100,weight:170},{date:today,calories:2200,protein:150,weight:170}]})}});
+  a.run('stepLogDate(-1)');
+  const html=a.element('metrics-grid').innerHTML;
+  assert.match(html,/No target set/);
+  assert.match(html,/of 100 g target/);
+  assert.doesNotMatch(html,/No target recorded|of 2,200 kcal target/);
+  a.run('stepLogDate(-1)');
+  assert.match(a.element('metrics-grid').innerHTML,/No target recorded/);
+});
+
+test('legacy goals remain visible today without fabricating a dated history', () => {
+  const a=setup(), saved=a.map.get('fl_goals');
+  assert.match(a.element('metrics-grid').innerHTML,/of 2,200 kcal target/);
+  a.run('stepLogDate(-1)');
+  assert.match(a.element('metrics-grid').innerHTML,/No target recorded/);
+  a.run('selectLogDate(todayKey())');
+  assert.match(a.element('metrics-grid').innerHTML,/of 2,200 kcal target/);
+  assert.equal(a.map.get('fl_goals'),saved);
+});
+
+test('food action rows expand one at a time, close on second tap, and reset when changing days', () => {
+  const a=setup();
+  const html=a.element('food-list-card').innerHTML;
+  assert.match(html,/id="food-menu-0"[^>]*aria-expanded="false" aria-controls="food-actions-0"/);
+  assert.match(html,/id="food-actions-0" hidden/);
+  assert.doesNotMatch(html,/<details/);
+  assert.match(html,/<\/button>\s*<\/div>\s*<div class="food-actions" id="food-actions-0" hidden>/);
+  a.run('toggleFoodMenu(0)');
+  assert.equal(a.element('food-menu-0').attributes['aria-expanded'],'true');
+  assert.equal(a.element('food-actions-0').hidden,false);
+  a.run('toggleFoodMenu(1)');
+  assert.equal(a.element('food-menu-0').attributes['aria-expanded'],'false');
+  assert.equal(a.element('food-actions-0').hidden,true);
+  assert.equal(a.element('food-menu-1').attributes['aria-expanded'],'true');
+  assert.equal(a.element('food-actions-1').hidden,false);
+  a.run('toggleFoodMenu(1)');
+  assert.equal(a.element('food-actions-1').hidden,true);
+  a.run('toggleFoodMenu(0);stepLogDate(-1)');
+  assert.equal(a.run('openFoodMenuIndex'),null);
+  assert.equal(a.element('food-actions-0').hidden,true);
+  a.run('selectLogDate(todayKey());toggleFoodMenu(0);editFood(foodLog[0].id)');
+  assert.equal(a.run('openFoodMenuIndex'),null);
+  assert.equal(a.element('food-form-card').hidden,false);
+});
+
+test('recent and favorite cards share consistent, safe contents and the new action labels', () => {
+  const a=setup({initial:{fl_recent:JSON.stringify([{name:'Yogurt',calories:130,protein:22},{name:'Long <food> name with many words',calories:420,protein:null}]),fl_favorites:JSON.stringify([{name:'Favorite',calories:0,protein:0}])}});
+  const recent=a.element('recents-list').innerHTML, favorites=a.element('favorites-list').innerHTML;
+  for(const html of [recent,favorites]) {
+    assert.match(html,/class="quick-content"/);
+    assert.match(html,/class="quick-plus" aria-hidden="true"><svg/);
+    assert.match(html,/class="quick-tools"/);
+  }
+  assert.match(recent,/130 kcal · 22 g protein/);
+  assert.match(recent,/420 kcal · Protein unknown/);
+  assert.match(recent,/Long &lt;food&gt; name/);
+  assert.doesNotMatch(recent,/<food>/);
+  assert.match(favorites,/0 kcal · 0 g protein/);
+  assert.equal(a.element('toggle-food-label').textContent,'Log New Food');
+  a.run('toggleFoodForm();toggleFoodForm()');
+  assert.equal(a.element('toggle-food-label').textContent,'Log New Food');
+  a.run("quickAdd('recent',0)");
+  assert.equal(a.element('food-undo').hidden,false);
+  a.run('dismissUndo()');
+  assert.equal(a.element('food-undo').hidden,true);
+  assert.equal(a.run('undoAction'),null);
+  assert.match(a.element('food-list-card').innerHTML,/130 kcal · 22 g protein/);
 });

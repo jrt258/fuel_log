@@ -4,7 +4,7 @@
 
 FuelLog is a lightweight, local-first calorie and protein tracker designed primarily for everyday use on an iPhone, including as a home-screen web app. Make logging familiar foods fast, make corrections easy, and make trends accurate and readable without increasing cognitive load. Weight tracking remains supported.
 
-This roadmap records the agreed six-branch plan. Each phase starts from the latest merged main branch, produces a separately reviewable pull request, and leaves the app functional. No phase is complete until its pull request is merged by the owner.
+This roadmap records the agreed six-branch plan and the follow-up polish work. Each phase starts from the latest merged main branch, produces a separately reviewable pull request, and leaves the app functional. No phase is complete until its pull request is merged by the owner.
 
 ## Progress and checkpoints
 
@@ -15,9 +15,12 @@ This roadmap records the agreed six-branch plan. Each phase starts from the late
 | 3 | `feature/food-logging` | Merged | [PR #4](https://github.com/jrt258/fuel_log/pull/4) |
 | 4 | `feature/chart-data` | Merged | [PR #5](https://github.com/jrt258/fuel_log/pull/5) |
 | 5 | `feature/trends-screen` | Merged | [PR #6](https://github.com/jrt258/fuel_log/pull/6) |
-| 6 | `feature/ios-polish` | Implemented; awaiting PR merge | [PR #7](https://github.com/jrt258/fuel_log/pull/7) |
+| 6 | `feature/ios-polish` | Merged | [PR #7](https://github.com/jrt258/fuel_log/pull/7) |
+| 7 | `fix/mobile-polish` | Implemented; awaiting owner review/merge | [PR #8](https://github.com/jrt258/fuel_log/pull/8) |
+| 8 | `feature/logging-refinements` | Planned; not started | — |
+| 9 | `feature/offline-reliability` | Planned; not started | — |
 
-**Next checkpoint:** Review and merge the Phase 6 PR, then perform the final manual iPhone checks. All six planned phases are implemented; the roadmap is complete only after the final merge.
+**Next checkpoint:** Review and merge Phase 7, then authorize Phase 8 separately. The original six phases are merged. Final manual iPhone checks remain necessary.
 
 Phase 1 verification: 12 automated Node tests passed (pure data functions and inline app logic with DOM/storage/Chart.js test doubles). Real browser and iPhone checks remain pending; the local Chromium executable could not launch. Existing legacy records are read without rewriting; stable IDs are persisted when a day is successfully modified. Legacy numeric zeros remain intact because their original intent cannot be recovered.
 
@@ -122,6 +125,34 @@ Branch: `feature/ios-polish`
 - Verify dark mode and regression paths; test standalone/home-screen behavior on an iPhone when available. Consider offline resilience without promising offline support that has not been tested.
 
 **Acceptance:** The app is usable from an iOS home screen, exports are readable, valid backups restore the correct data, malformed imports fail safely, and the previous phases remain functional.
+
+## Phase 7 — Mobile UI polish (follow-up)
+
+Branch: `fix/mobile-polish`
+
+- Align recent and favorite cards using a shared action column, two-line name and nutrition slots and a flush 44px Adjust/star row; use a larger plus icon. Slightly widen cards to 172px so labels have room while retaining the horizontal strip.
+- Use `touch-action: manipulation` to suppress double-tap zoom while preserving panning and pinch zoom; retain 16px inputs and the existing viewport settings.
+- Rename the collapsed new-entry action to Log New Food, keep more-actions buttons stationary with a compact, single-open action row beneath each food, and give the persistent Undo notice a clearer Close action.
+- Standardize inline macro text to calories first (`kcal`), then grams of protein, preserving explicit zero and unknown values.
+- Use saved effective-date goal history for daily summaries, progress and differences; use legacy saved goals today only until history begins. For earlier dates with no snapshot, show No target recorded and omit comparisons. Do not backfill or rewrite records.
+
+**Verification:** 58 automated Node tests passed (53 baseline, two existing tests adapted for deliberate behavior, five additional regression tests). Static markup parse, unique IDs, label links, viewport and three chart canvases verified; `git diff --check` passed. Playwright Chromium and WebKit could not launch (missing executables). Actual iPhone card sizing, horizontal scrolling, double-tap/pinch zoom, menu positioning, light/dark and toast behavior remain manual checks.
+
+**Acceptance:** On iPhone, recent/favorite card action positions are aligned for short and long food names; menu toggle does not move when opening; only one menu is open; Close dismisses the notice; logging and undo continue working. Previously recorded dates use their effective targets, unknown historic targets are not fabricated, and legacy data is unchanged.
+
+## Phase 8 — Logging refinements (planned)
+
+Branch: `feature/logging-refinements`
+
+- Keep quick-add card order stable during repeated logging; make the active historical log date more apparent, contextualize portion adjustment, edit favorite definitions independently of historical entries, add local autocomplete and enable straightforward weight corrections.
+- Confirm specific behavior and acceptance tests with the owner before starting.
+
+## Phase 9 — Offline reliability (planned)
+
+Branch: `feature/offline-reliability`
+
+- Assess a scoped, versioned offline app shell without exposing personal nutrition data or breaking updates; add representative mobile-browser layout and regression checks where tooling is available.
+- Confirm offline update/rollback behavior and scope with the owner before starting.
 
 ## Delivery and resumption
 
