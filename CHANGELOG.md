@@ -1,6 +1,20 @@
 # FuelLog changelog
 
-## Phase 1 — Data integrity and reliability (pending owner review/merge)
+## Phase 2 — Today screen and navigation (pending owner review/merge)
+
+- Reorganized Today around calorie and protein cards, optional targets, neutral remaining/above-target values and progress bars for known totals. Historical dates explicitly use current targets; unknown values do not imply a confirmed difference.
+- Added previous/next date buttons, native calendar and Back to today; totals, log, selected date and entry destination stay in sync. Future dates are blocked.
+- Added a prominent Log food button that opens the existing form; it closes after a successful save and preserves the draft on hide or failed save. Recent foods and quantity controls still work as before.
+- Moved existing intake, overview and weight charts into Trends with Intake and Weight views; weight logging/history and latest weight are accessible there. Goals is dedicated to target editing. No chart aggregation or redesign yet.
+- Improved touch targets, text sizing, labels, contrast and spacing while retaining the existing palette, localStorage schema and vanilla JavaScript.
+
+### Verification
+
+Run `node --test tests/*.test.cjs`. All 17 tests passed, including 12 previous tests and five new app-flow checks. Checked markup IDs, document nesting, input label targets and chart placement. Browser rendering, dynamic viewport behavior, and actual iPhone Safari are not verified (Chromium executable lacks its underlying binary). Automated app logic tests use test doubles.
+
+Manual review after merge: open Today; navigate to yesterday, open the date picker, return to today, add/remove a disposable entry; visit Trends > Intake and Weight and verify the existing charts and weight history; change a goal and confirm Today updates; verify light/dark mode and the iPhone keyboard. Do not clear browser data. Phase 3 waits for owner approval after merge.
+
+## Phase 1 — Data integrity and reliability (merged, PR #2)
 
 - Standardized local calendar dates and chart date ranges; refresh the active default day when the app resumes or crosses midnight, without changing deliberately selected historical days.
 - Validate food, weight, goals and dates; allow one unknown nutrient (blank) while preserving explicit zero. Unknown nutrient totals are marked incomplete and charted as missing, not zero. Existing numeric zeros retain their original numeric values; legacy unknowns cannot be reconstructed.
@@ -14,4 +28,4 @@ Run from the repository root with Node.js: `node --test tests/*.test.cjs`.
 
 12 automated checks passed, including local dates across multiple time zones, calendar boundaries, validation, legacy compatibility, explicit zero/missing data, escaping, storage failures, food add/repeat/delete, goal and weight persistence, and midnight refresh. App-level tests use minimal DOM and Chart.js test doubles, not a real browser. A Chromium launch was attempted but the installed executable was missing its browser binary; mobile rendering, real Chart.js rendering and actual iPhone Safari/home-screen testing remain unverified.
 
-Manual review: on the installed app, verify old logs and goals, log a food with zero protein, log a food with one unknown nutrient, switch dates, remove a test entry, refresh, and verify weight/goal saves. Use disposable test entries; do not clear browser data. Phase 2 can begin only after owner merges Phase 1 and authorizes the next phase.
+Manual review: on the installed app, verify old logs and goals, log a food with zero protein, log a food with one unknown nutrient, switch dates, remove a test entry, refresh, and verify weight/goal saves. Use disposable test entries; do not clear browser data. Phase 1 has been merged; verification on the actual iPhone remains a manual check.
