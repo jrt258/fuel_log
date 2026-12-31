@@ -21,7 +21,7 @@ function setup({ dark=false, chartAvailable=true, initial={}, confirm=true } = {
       const classes = new Set();
       elements.set(id, {id, value:'', textContent:'', innerHTML:'', hidden:false, style:{}, validity:{badInput:false}, dataset:{},
         classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x)},
-        attributes:{}, setAttribute(k,v){this.attributes[k]=String(v)}, removeAttribute(k){delete this.attributes[k]}, addEventListener(){}, appendChild(){}, querySelectorAll(){return []}, focus(){}, getContext(){return {id,clearRect(){},fillText(){}}}});
+        attributes:{}, listeners:{}, setAttribute(k,v){this.attributes[k]=String(v)}, removeAttribute(k){delete this.attributes[k]}, addEventListener(k,fn){this.listeners[k]=fn}, appendChild(){}, insertBefore(child,ref){this.lastInsertion=[child.id,ref.id]}, querySelectorAll(){return []}, focus(){this.focused=true}, getContext(){return {id,clearRect(){},fillText(){}}}});
     }
     return elements.get(id);
   };
@@ -30,7 +30,7 @@ function setup({ dark=false, chartAvailable=true, initial={}, confirm=true } = {
   const sandbox = { FuelData:core, Date, Math,
     localStorage:{get length(){return map.size},key(i){return Array.from(map.keys())[i]??null},getItem(k){if(failRead)throw Error('read failure');return map.get(k)??null},setItem(k,v){if(fail)throw Error('quota');map.set(k,String(v))},removeItem(k){if(fail)throw Error('quota');map.delete(k)}},
     document:{getElementById:element,createElement:()=>element('created'),addEventListener(){},querySelectorAll(){return []},body:{appendChild(){}}},
-    window:{confirm(){return confirm},addEventListener(){},scrollTo(){},matchMedia(){return {matches:dark}}},
+    window:{confirm(message){return typeof confirm === 'function' ? confirm(message) : confirm},addEventListener(){},scrollTo(){},matchMedia(){return {matches:dark}}},
     Chart: chartAvailable ? class {constructor(ctx,config){config.canvasId=ctx.id;charts.push(config);this.config=config} destroy(){this.config.destroyed=true}} : undefined, setInterval(){},setTimeout(){},
   };
   vm.createContext(sandbox); vm.runInContext(source,sandbox);
@@ -545,4 +545,240 @@ test('recent and favorite cards share consistent, safe contents and the new acti
   assert.equal(a.element('food-undo').hidden,true);
   assert.equal(a.run('undoAction'),null);
   assert.match(a.element('food-list-card').innerHTML,/130 kcal · 22 g protein/);
+});
+
+test('repeated quick-adds retain exact visible card order while persisted recents update for the next visit', () => {
+  const original=[{name:'First',calories:11,protein:1},{name:'Second',calories:22,protein:2},{name:'Third',calories:33,protein:3}];
+  const a=setup({initial:{fl_recent:JSON.stringify(original)}}), key='fl_food_'+a.date;
+  const html=a.element('recents-list').innerHTML;
+  a.run("quickAdd('recent',2);quickAdd('recent',2);quickAdd('recent',1)");
+  assert.equal(a.element('recents-list').innerHTML,html);
+  assert.deepEqual(Array.from(a.run('quickLists.recent'),x=>x.name),['First','Second','Third']);
+  assert.deepEqual(JSON.parse(a.map.get(key)).slice(-3).map(x=>x.name),['Third','Third','Second']);
+  assert.deepEqual(JSON.parse(a.map.get('fl_recent')).map(x=>x.name),['Second','Third','First']);
+  a.run('undoFood()');
+  assert.equal(a.element('recents-list').innerHTML,html);
+  assert.deepEqual(JSON.parse(a.map.get(key)).slice(-2).map(x=>x.name),['Third','Third']);
+  a.run("switchSection('goals',document.getElementById('nav-goals'));switchSection('log',document.getElementById('nav-log'))");
+  assert.deepEqual(Array.from(a.run('quickLists.recent'),x=>x.name),['Second','Third','First']);
+});
+
+test('historical logging context appears near the add action and adjustment keeps its explicit date', () => {
+  const a=setup(), past=core.shiftDate(a.date,-1);
+  assert.equal(a.element('logging-date-context').hidden,true);
+  a.run('stepLogDate(-1)');
+  assert.equal(a.element('logging-date-context').hidden,false);
+  assert.match(a.element('logging-date-label').textContent,/Logging to /);
+  assert.equal(a.element('return-today').hidden,false);
+  a.run("prepareQuick('recent',0)");
+  assert.equal(a.element('food-form-title').textContent,'Adjust serving');
+  assert.deepEqual(a.element('food-log-form').lastInsertion,['food-portion-field','food-nutrition-fields']);
+  assert.match(a.element('food-form-context').textContent,/Adding to /);
+  assert.equal(a.element('qty-input').focused,true);
+  a.element('qty-input').value='0.5';
+  a.run('addFood()');
+  assert.deepEqual(a.element('food-log-form').lastInsertion,['food-nutrition-fields','food-portion-field']);
+  assert.equal(JSON.parse(a.map.get('fl_food_'+past))[0].qty,.5);
+  assert.equal(JSON.parse(a.map.get('fl_food_'+a.date)).length,2);
+  a.run('selectLogDate(todayKey())');
+  assert.equal(a.element('logging-date-context').hidden,true);
+  assert.equal(a.element('food-form-context').textContent,'Adding to today');
+});
+
+test('midnight preserves an in-progress food or weight draft on its original date', () => {
+  const a=setup(), past=core.shiftDate(a.date,-1);
+  a.run('toggleFoodForm()');
+  a.element('food-name').value='Late meal'; a.element('food-calories').value='12';
+  a.element('weight-input').value='173';
+  a.run("lastToday = FuelData.shiftDate(todayKey(),-1); activeLogDate = lastToday; foodDateInput.value = lastToday; weightDateInput.value = lastToday; refreshToday()");
+  assert.equal(a.element('food-date').value,past);
+  assert.equal(a.element('weight-date').value,past);
+  assert.equal(a.element('logging-date-context').hidden,false);
+  a.run('addFood();addWeight()');
+  assert.equal(JSON.parse(a.map.get('fl_food_'+past))[0].name,'Late meal');
+  assert.deepEqual(JSON.parse(a.map.get('fl_weight')),[{date:past,weight:173}]);
+});
+
+test('local suggestions match name prefixes, deduplicate exact templates, preserve unknowns, and only add on submit', () => {
+  const fav={name:'Greek yogurt',calories:110,protein:0}, pastFood={name:'Berry Greek yogurt',calories:200,protein:22};
+  const extra={name:'Greek <yogurt>',calories:null,protein:12};
+  const a=setup({initial:{fl_favorites:JSON.stringify([fav]),fl_recent:JSON.stringify([pastFood,fav,extra])}}), key='fl_food_'+a.date;
+  a.run('toggleFoodForm()');
+  a.element('food-name').value='  GREEK  ';
+  a.element('food-name').listeners.input();
+  assert.equal(a.element('food-suggestions').hidden,false);
+  assert.deepEqual(Array.from(a.run('foodSuggestions'),x=>x.template.name),['Greek yogurt','Greek <yogurt>','Berry Greek yogurt']);
+  const html=a.element('food-suggestions-list').innerHTML;
+  assert.match(html,/Greek &lt;yogurt&gt;/);
+  assert.doesNotMatch(html,/<yogurt>/);
+  assert.match(html,/Calories unknown · 12 g protein · Recent/);
+  a.run('chooseFoodSuggestion(1)');
+  assert.equal(a.element('food-suggestions').hidden,true);
+  assert.equal(a.element('food-form-title').textContent,'Adjust serving');
+  assert.equal(a.element('food-calories').value,'');
+  assert.equal(a.element('food-protein').value,12);
+  assert.equal(JSON.parse(a.map.get(key)).length,2);
+  a.run('addFood()');
+  assert.equal(JSON.parse(a.map.get(key)).at(-1).calories,null);
+  assert.equal(JSON.parse(a.map.get(key)).at(-1).protein,12);
+});
+
+test('suggestions respect overwrite cancellation and stay out of editing modes', () => {
+  const a=setup({confirm:false});
+  a.run('toggleFoodForm()');
+  a.element('food-name').value='zero'; a.element('food-calories').value='77';
+  a.run('renderFoodSuggestions();chooseFoodSuggestion(0)');
+  assert.equal(a.element('food-calories').value,'77');
+  assert.equal(a.run('adjustedTemplate'),null);
+  a.run('cancelFoodForm();editFood(foodLog[1].id)');
+  a.element('food-name').value='zero'; a.run('renderFoodSuggestions()');
+  assert.equal(a.element('food-suggestions').hidden,true);
+  assert.equal(a.run('foodSuggestions.length'),0);
+});
+
+test('favorite definition editing preserves historical foods, recents, other favorites, and the previous food undo', () => {
+  const original=[{name:'Favorite',calories:111,protein:8},{name:'Other',calories:60,protein:0}];
+  const a=setup({initial:{fl_favorites:JSON.stringify(original),fl_recent:JSON.stringify([{name:'Favorite',calories:111,protein:8}])}});
+  const key='fl_food_'+a.date, date=core.shiftDate(a.date,-1), pastKey='fl_food_'+date;
+  a.map.set(pastKey,JSON.stringify([{name:'Favorite',calories:111,protein:8}]));
+  a.run("quickAdd('favorite',0)");
+  const historical=a.map.get(pastKey), loggedToday=a.map.get(key), recents=a.map.get('fl_recent');
+  a.run("stepLogDate(-1);prepareQuick('favorite',0);beginFavoriteEdit()");
+  assert.equal(a.element('food-form-title').textContent,'Edit favorite');
+  assert.equal(a.element('food-portion-field').hidden,true);
+  assert.equal(a.element('save-favorite-field').hidden,true);
+  assert.match(a.element('food-form-context').textContent,/No food will be logged/);
+  assert.match(a.element('logging-date-label').textContent,/Viewing /);
+  a.element('food-name').value='Favorite revised';
+  a.element('food-calories').value='0'; a.element('food-protein').value='';
+  a.run('addFood()');
+  assert.deepEqual(JSON.parse(a.map.get('fl_favorites')),[{name:'Favorite revised',calories:0,protein:null},original[1]]);
+  assert.equal(a.map.get(key),loggedToday);
+  assert.equal(a.map.get(pastKey),historical);
+  assert.equal(a.map.get('fl_recent'),recents);
+  assert.equal(a.run('undoAction.type'),'add');
+  assert.equal(a.element('food-form-card').hidden,true);
+  assert.match(a.element('food-template-status').textContent,/No food was logged/);
+  a.run("quickAdd('favorite',0)");
+  const latest=JSON.parse(a.map.get(pastKey)).at(-1);
+  assert.deepEqual([latest.name,latest.calories,latest.protein],['Favorite revised',0,null]);
+});
+
+test('favorite edits reject duplicate or stale definitions and failed writes keep the draft', () => {
+  const original=[{name:'Favorite',calories:111,protein:8},{name:'Other',calories:60,protein:0}];
+  const a=setup({initial:{fl_favorites:JSON.stringify(original)}}), key='fl_favorites';
+  a.run("prepareQuick('favorite',0);beginFavoriteEdit()");
+  a.element('food-name').value='Other'; a.element('food-calories').value='60'; a.element('food-protein').value='0';
+  a.run('addFood()');
+  assert.match(a.element('food-error').textContent,/already exists/);
+  assert.equal(a.map.get(key),JSON.stringify(original));
+  a.element('food-name').value='New favorite';
+  a.failWrites(true); a.run('addFood()');
+  assert.match(a.element('food-error').textContent,/not saved/);
+  assert.equal(a.element('food-form-card').hidden,false);
+  assert.equal(a.element('food-name').value,'New favorite');
+  a.failWrites(false);
+  const changed=[{...original[0],protein:10},original[1]];
+  a.map.set(key,JSON.stringify(changed));
+  a.run('addFood()');
+  assert.match(a.element('food-error').textContent,/changed elsewhere/);
+  assert.equal(a.map.get(key),JSON.stringify(changed));
+  assert.equal(a.map.get('fl_food_'+a.date),JSON.stringify(a.original));
+});
+
+test('switching from changed serving adjustment to favorite edit requires confirmation', () => {
+  const a=setup({confirm:false,initial:{fl_favorites:JSON.stringify([{name:'Favorite',calories:100,protein:10}])}});
+  a.run("prepareQuick('favorite',0)");
+  a.element('qty-input').value='2';
+  a.run('beginFavoriteEdit()');
+  assert.equal(a.run('favoriteEdit'),null);
+  assert.equal(a.element('qty-input').value,'2');
+  assert.equal(a.element('food-form-title').textContent,'Adjust serving');
+});
+
+test('weight edit and delete are individual corrections even on a duplicate legacy date, with chart updates', () => {
+  const date=core.localDateKey(), yesterday=core.shiftDate(date,-1);
+  const original=[{date,weight:175},{date:yesterday,weight:170},{date:yesterday,weight:171}];
+  const a=setup({initial:{fl_weight:JSON.stringify(original)}});
+  a.run("switchSection('trends',document.getElementById('nav-trends'))");
+  assert.match(a.element('weight-summary').innerHTML,/175.0/);
+  assert.match(a.element('weight-list-card').innerHTML,/editWeight\(2\)/);
+  a.run('editWeight(2)');
+  assert.equal(a.element('weight-date').disabled,true);
+  assert.equal(a.element('weight-date').value,yesterday);
+  assert.equal(a.element('weight-input').value,171);
+  a.element('weight-input').value='172.5'; a.run('addWeight()');
+  const corrected=[original[0],original[1],{date:yesterday,weight:172.5}];
+  assert.deepEqual(JSON.parse(a.map.get('fl_weight')),corrected);
+  assert.equal(a.element('weight-date').disabled,false);
+  assert.match(a.element('weight-list-card').innerHTML,/172.5/);
+  assert.deepEqual(Array.from(a.run("getTrendData('7D').weight.at(-2).measurements"),x=>x.weight),[170,172.5]);
+  a.run('removeWeight(1)');
+  assert.deepEqual(JSON.parse(a.map.get('fl_weight')),[original[0],corrected[2]]);
+  assert.deepEqual(Array.from(a.run("getTrendData('7D').weight.at(-2).measurements"),x=>x.weight),[172.5]);
+});
+
+test('weight corrections protect stale and duplicate entries, reject failed writes, and confirm destructive actions', () => {
+  const today=core.localDateKey(), yesterday=core.shiftDate(today,-1);
+  const original=[{date:yesterday,weight:170},{date:today,weight:171},{date:today,weight:172}];
+  const a=setup({initial:{fl_weight:JSON.stringify(original)}});
+  a.element('weight-input').value='180';a.run('addWeight()');
+  assert.match(a.element('weight-error').textContent,/Multiple weigh-ins/);
+  assert.deepEqual(JSON.parse(a.map.get('fl_weight')),original);
+  a.run('editWeight(1)');
+  a.element('weight-input').value='171.5';a.failWrites(true);a.run('addWeight()');
+  assert.equal(a.element('weight-input').value,'171.5');
+  assert.equal(a.element('weight-date').disabled,true);
+  assert.deepEqual(JSON.parse(a.map.get('fl_weight')),original);
+  a.failWrites(false);
+  const external=[original[0],{date:today,weight:173},original[2]];
+  a.map.set('fl_weight',JSON.stringify(external));
+  a.run('addWeight()');
+  assert.match(a.element('weight-error').textContent,/changed elsewhere/);
+  assert.deepEqual(JSON.parse(a.map.get('fl_weight')),external);
+  a.run('cancelWeightEdit()');
+  assert.equal(a.element('weight-date').disabled,false);
+  const b=setup({confirm:false,initial:{fl_weight:JSON.stringify([original[1]])}});
+  b.run('removeWeight(0)');
+  assert.deepEqual(JSON.parse(b.map.get('fl_weight')),[original[1]]);
+  b.element('weight-input').value='180'; b.run('addWeight()');
+  assert.deepEqual(JSON.parse(b.map.get('fl_weight')),[original[1]]);
+});
+
+test('older weight history is accessible without initially rendering all entries', () => {
+  const today=core.localDateKey(), entries=Array.from({length:25},(_,i)=>({date:core.shiftDate(today,-25+i),weight:150+i}));
+  const a=setup({initial:{fl_weight:JSON.stringify(entries)}});
+  assert.equal(a.element('show-more-weight').hidden,false);
+  assert.equal((a.element('weight-list-card').innerHTML.match(/onclick="editWeight/g)||[]).length,20);
+  a.run('showMoreWeights()');
+  assert.equal(a.element('show-more-weight').hidden,true);
+  assert.equal((a.element('weight-list-card').innerHTML.match(/onclick="editWeight/g)||[]).length,25);
+  a.run('editWeight(0)');
+  assert.equal(a.element('weight-date').value,entries[0].date);
+});
+
+test('saving on a date with one existing weight replaces only that confirmed record', () => {
+  const today=core.localDateKey(), past=core.shiftDate(today,-1);
+  const a=setup({initial:{fl_weight:JSON.stringify([{date:past,weight:169},{date:today,weight:170}])}});
+  a.element('weight-input').value='170.4';
+  a.run('addWeight()');
+  assert.deepEqual(JSON.parse(a.map.get('fl_weight')),[{date:past,weight:169},{date:today,weight:170.4}]);
+  assert.match(a.element('weight-status').textContent,/Weight saved/);
+});
+
+test('restoring a backup clears favorite and weight correction drafts and refreshes their definitions', async () => {
+  const date=core.localDateKey();
+  const a=setup({initial:{fl_favorites:JSON.stringify([{name:'Old favorite',calories:11,protein:2}]),fl_weight:JSON.stringify([{date,weight:170}])}});
+  a.run("prepareQuick('favorite',0);beginFavoriteEdit();editWeight(0)");
+  assert.ok(a.run('favoriteEdit'));
+  assert.ok(a.run('weightEditing'));
+  const backup={format:'FuelLog',version:1,exportedAt:new Date().toISOString(),records:{fl_favorites:[{name:'New favorite',calories:22,protein:4}],fl_weight:[{date,weight:173}]}};
+  await a.run(`previewBackup({size:100,text:async()=>JSON.stringify(${JSON.stringify(backup)})})`);
+  assert.equal(a.run('confirmRestore()'),true);
+  assert.equal(a.run('favoriteEdit'),null);
+  assert.equal(a.run('weightEditing'),null);
+  assert.equal(a.element('weight-date').disabled,false);
+  assert.equal(a.element('food-form-card').hidden,true);
+  assert.match(a.element('favorites-list').innerHTML,/New favorite/);
+  assert.match(a.element('weight-list-card').innerHTML,/173.0/);
 });
