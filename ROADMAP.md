@@ -11,7 +11,7 @@ This roadmap records the agreed six-branch plan. Each phase starts from the late
 | Phase | Branch | Status | Pull request |
 |---|---|---|---|
 | 1 | `fix/data-integrity` | Merged | [PR #2](https://github.com/jrt258/fuel_log/pull/2) |
-| 2 | `feature/today-screen` | Implemented; awaiting PR merge | See branch PR |
+| 2 | `feature/today-screen` | Implemented; awaiting PR merge | [PR #3](https://github.com/jrt258/fuel_log/pull/3) |
 | 3 | `feature/food-logging` | Planned | — |
 | 4 | `feature/chart-data` | Planned | — |
 | 5 | `feature/trends-screen` | Planned | — |
