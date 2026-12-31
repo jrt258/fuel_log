@@ -10,16 +10,18 @@ This roadmap records the agreed six-branch plan. Each phase starts from the late
 
 | Phase | Branch | Status | Pull request |
 |---|---|---|---|
-| 1 | `fix/data-integrity` | Implemented; awaiting PR merge | [PR #2](https://github.com/jrt258/fuel_log/pull/2) |
-| 2 | `feature/today-screen` | Planned | — |
+| 1 | `fix/data-integrity` | Merged | [PR #2](https://github.com/jrt258/fuel_log/pull/2) |
+| 2 | `feature/today-screen` | Implemented; awaiting PR merge | [PR #3](https://github.com/jrt258/fuel_log/pull/3) |
 | 3 | `feature/food-logging` | Planned | — |
 | 4 | `feature/chart-data` | Planned | — |
 | 5 | `feature/trends-screen` | Planned | — |
 | 6 | `feature/ios-polish` | Planned | — |
 
-**Next checkpoint:** Review and merge the Phase 1 PR. Begin Phase 2 only after merge and owner authorization.
+**Next checkpoint:** Review and merge the Phase 2 PR. Begin Phase 3 only after merge and owner authorization.
 
 Phase 1 verification: 12 automated Node tests passed (pure data functions and inline app logic with DOM/storage/Chart.js test doubles). Real browser and iPhone checks remain pending; the local Chromium executable could not launch. Existing legacy records are read without rewriting; stable IDs are persisted when a day is successfully modified. Legacy numeric zeros remain intact because their original intent cannot be recovered.
+
+Phase 2 verification: 17 automated Node tests passed (including the 12 Phase 1 cases and five new tests of date navigation, dashboard targets, form behavior and tab routing). Markup structure, IDs, labels and chart placement were checked. Actual browser rendering and iPhone behavior remain unverified: the local Chromium binary could not launch.
 
 ## Phase 1 — Data integrity and reliability
 
