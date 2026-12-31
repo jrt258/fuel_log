@@ -1,6 +1,20 @@
 # FuelLog changelog
 
-## Phase 3 — Food logging experience (pending owner review/merge)
+## Phase 4 — Chart aggregation and accuracy (pending owner review/merge)
+
+- Built and tested `FuelData.buildTrendData` and the app adapter `getTrendData(range, end)` for 7D, 1M, 3M, 6M and 1Y, with daily, weekly (Monday–Sunday) and calendar-month buckets. Ranges include the selected end day; longer ranges subtract calendar months from the exclusive next day, clamping month ends. Partial buckets carry natural and actual dates, eligible days and current-day flags.
+- Calories and protein are independently averaged across days with known totals for that metric. Missing days, unknown nutrients and unreadable records are tracked separately; explicit zeros count. Today is included where values are known but is flagged as potentially incomplete. Means remain unrounded until display.
+- Short weight ranges expose actual weigh-ins and seven-calendar-day rolling averages, including prior measurements outside the selected range. Longer ranges use means of actual measurements and expose measurement counts and measured-day coverage. Missing measurements are not imputed.
+- Goal history is stored alongside current goals in the existing local record, atomically on explicit save. The latest save on a given local date takes effect for that date; unchanged saves do not duplicate history, and an earlier device date cannot rewrite later history. No historical goals are backfilled. A bucket reference is provided only when one positive target is known throughout its dates.
+- Current chart screens remain functional, with historical target lines limited to recorded dates and today labeled as potentially incomplete on intake charts. The tested aggregation API is ready for the Phase 5 chart redesign; it is not yet used for the existing chart ranges. Existing food, weight and favorites remain unchanged.
+
+### Verification
+
+Run `node --test tests/*.test.cjs`: 35 tests passed, including 12 new tests covering ranges, partial periods, DST/time zones, missing nutrients, zero, coverage, weighted daily averages, weight rolling/period means, goal history, atomic goal saves and unreadable storage. Static markup nesting, unique IDs and input labels checked; `git diff --check` passed. App tests use test doubles. Browser rendering and iPhone behavior are not verified (Chromium binary unavailable).
+
+Manual review: verify old logs, weight and goals are still present; save your existing goals to begin history when desired, visit Trends and check the current-day label and target references. No need to clear storage. Phase 5 waits for merge and owner authorization.
+
+## Phase 3 — Food logging experience (merged, PR #4)
 
 - Added visible scrollable favorites and recents, one-tap logging of one serving, and a separate Adjust action. Favorites are stored in a new localStorage key; they do not change historical entries.
 - Added fractional servings (0.01–99), explicit per-serving inputs and total preview. New records store per-serving nutrition alongside their logged totals; legacy per-serving amounts are derived from existing rounded totals when needed.
@@ -12,7 +26,7 @@
 
 Run `node --test tests/*.test.cjs`: 23 tests passed, including six additional tests for fractional servings, snapshots, quick-add, favorites, editing, repeat, undo and failed writes. Checked static markup nesting, unique IDs and input labels; `git diff --check` passed. App tests use test doubles, not a browser. The available Chromium executable could not launch; actual iPhone rendering, touch and keyboard remain manual checks.
 
-Manual review: favorite a disposable food, quick-add it, undo, adjust to half a serving, save, edit and undo; repeat a historical entry to Today; remove and undo. Verify existing history, favorites after refresh, light/dark mode, keyboard and charts. Do not clear browser data. Phase 4 waits for this PR to merge and owner approval.
+Manual review: favorite a disposable food, quick-add it, undo, adjust to half a serving, save, edit and undo; repeat a historical entry to Today; remove and undo. Verify existing history, favorites after refresh, light/dark mode, keyboard and charts. Do not clear browser data. Phase 4 began after merge and owner approval.
 
 ## Phase 2 — Today screen and navigation (merged, PR #3)
 

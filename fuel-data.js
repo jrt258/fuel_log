@@ -52,7 +52,8 @@
         nutrient(f.protein) && nutrient(f.calories) && nutrient(f.perProtein) && nutrient(f.perCalories) && (f.qty == null || finite(f.qty)));
     }
     if (key === 'fl_weight') return Array.isArray(value) && value.every(w => record(w) && !!calendarDate(w.date) && finite(w.weight));
-    if (key === 'fl_goals') return record(value) && ['protein','calories','weight'].every(k => value[k] == null || finite(value[k]));
+    if (key === 'fl_goals') return record(value) && ['protein','calories','weight'].every(k => value[k] == null || finite(value[k])) &&
+      (!Object.hasOwn(value, 'goalHistory') || validGoalHistory(value.goalHistory));
     return false;
   }
   function read(storage, key, fallback) {
@@ -103,10 +104,172 @@
     if (entries.length && !result.missingCalories) result.calories = result.knownCalories;
     return result;
   }
+  // Chart calculations are calendar-based and intentionally return unrounded values.
+  // The renderer decides display precision; no missing observation is filled with zero.
+  const goalKeys = ['protein', 'calories', 'weight'];
+  function validGoalHistory(history) {
+    return Array.isArray(history) && history.every((entry, i) => record(entry) &&
+      !!calendarDate(entry.date) && (i === 0 || history[i - 1].date < entry.date) &&
+      goalKeys.every(key => finite(entry[key]) && entry[key] >= 0));
+  }
+  function recordGoalHistory(previous, next, date) {
+    if (!calendarDate(date)) throw new Error('Invalid goal date.');
+    const history = previous.goalHistory ?? [];
+    if (!validGoalHistory(history)) throw new Error('Invalid goal history.');
+    const snapshot = { date };
+    for (const key of goalKeys) {
+      if (!finite(next[key]) || next[key] < 0) throw new Error('Invalid goal.');
+      snapshot[key] = next[key];
+    }
+    const last = history.at(-1);
+    // A clock/time-zone move backwards must not silently rewrite a later goal.
+    if (last && date < last.date) throw new Error('Goal history contains a later date. Check your device date.');
+    let updated = history.slice();
+    if (!last || goalKeys.some(key => last[key] !== snapshot[key])) {
+      if (last?.date === date) updated.pop();
+      updated.push(snapshot);
+    }
+    return { ...previous, ...next, goalHistory: updated };
+  }
+  function goalAt(history, date) {
+    let effective = null;
+    for (const entry of history) {
+      if (entry.date > date) break;
+      effective = entry;
+    }
+    return effective;
+  }
+  function goalReference(history, dates, key) {
+    const values = dates.map(date => {
+      const effective = goalAt(history, date);
+      return effective && effective[key] > 0 ? effective[key] : null;
+    });
+    const knownDays = values.filter(v => v !== null).length;
+    const distinct = new Set(values.filter(v => v !== null));
+    return { value: knownDays === dates.length && distinct.size === 1 ? values[0] : null,
+      knownDays, varies: distinct.size > 1 };
+  }
+  function keyFromDate(date) {
+    return `${String(date.getUTCFullYear()).padStart(4, '0')}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+  }
+  function shiftMonths(key, months) {
+    const date = calendarDate(key);
+    if (!date || !Number.isInteger(months)) throw new Error('Invalid month shift.');
+    const day = date.getUTCDate();
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() + months);
+    const last = new Date(date);
+    last.setUTCMonth(last.getUTCMonth() + 1, 0);
+    date.setUTCDate(Math.min(day, last.getUTCDate()));
+    return keyFromDate(date);
+  }
+  function datesBetween(start, end) {
+    const first = calendarDate(start), last = calendarDate(end);
+    if (!first || !last || first > last) throw new Error('Invalid calendar interval.');
+    return dateRange(end, Math.round((last - first) / 86400000) + 1);
+  }
+  const chartRanges = {
+    '7D': { days: 7, intake: 'day', weight: 'day' },
+    '1M': { months: 1, intake: 'week', weight: 'day' },
+    '3M': { months: 3, intake: 'week', weight: 'week' },
+    '6M': { months: 6, intake: 'month', weight: 'month' },
+    '1Y': { months: 12, intake: 'month', weight: 'month' }
+  };
+  function chartRange(range, end, today) {
+    const config = Object.hasOwn(chartRanges, range) ? chartRanges[range] : null;
+    if (!config || !calendarDate(today) || !validLogDate(end, today)) throw new Error('Invalid chart range.');
+    // Trailing calendar months: subtract from the exclusive day after the anchor.
+    const start = config.days ? shiftDate(end, 1 - config.days) : shiftMonths(shiftDate(end, 1), -config.months);
+    if (!calendarDate(start)) throw new Error('Chart range outside supported calendar.');
+    return { range, start, end, today, containsToday: end === today,
+      intakeGranularity: config.intake, weightGranularity: config.weight };
+  }
+  function naturalPeriod(date, granularity) {
+    if (granularity === 'day') return { start: date, end: date };
+    if (granularity === 'week') {
+      const weekday = calendarDate(date).getUTCDay();
+      const start = shiftDate(date, -((weekday + 6) % 7));
+      return { start, end: shiftDate(start, 6) };
+    }
+    if (granularity === 'month') {
+      const start = date.slice(0, 7) + '-01';
+      return { start, end: shiftDate(shiftMonths(start, 1), -1) };
+    }
+    throw new Error('Invalid granularity.');
+  }
+  function chartBuckets(dates, granularity, today) {
+    const buckets = [];
+    for (const date of dates) {
+      const natural = naturalPeriod(date, granularity);
+      let bucket = buckets.at(-1);
+      if (!bucket || bucket.periodStart !== natural.start) {
+        bucket = { periodStart: natural.start, periodEnd: natural.end, dates: [] };
+        buckets.push(bucket);
+      }
+      bucket.dates.push(date);
+    }
+    return buckets.map(bucket => {
+      const start = bucket.dates[0], end = bucket.dates.at(-1);
+      return { ...bucket, start, end, eligibleDays: bucket.dates.length,
+        partialPeriod: start !== bucket.periodStart || end !== bucket.periodEnd,
+        containsToday: end === today };
+    });
+  }
+  const mean = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  function intakeStats(days) {
+    const logged = days.filter(day => day.totals?.count > 0);
+    const unreadableDays = days.filter(day => day.totals === null).length;
+    const result = { eligibleDays: days.length, loggedDays: logged.length, unreadableDays,
+      unloggedDays: days.length - logged.length - unreadableDays };
+    for (const metric of ['protein', 'calories']) {
+      // A day with an unknown nutrient is excluded only from that metric's mean.
+      const known = logged.map(day => day.totals[metric]).filter(finite);
+      result[metric] = { value: mean(known), knownDays: known.length, unknownDays: logged.length - known.length };
+    }
+    return result;
+  }
+  function weightStats(measurements, eligibleDays) {
+    return { value: mean(measurements.map(m => m.weight)), measurements: measurements.slice(),
+      measurementCount: measurements.length, measuredDays: new Set(measurements.map(m => m.date)).size, eligibleDays };
+  }
+  function buildTrendData({ range, end, today, foodForDate, weights = [], goalHistory = [] }) {
+    const selection = chartRange(range, end, today);
+    const weightDataAvailable = weights !== null, goalHistoryAvailable = goalHistory !== null;
+    if (goalHistoryAvailable && !validGoalHistory(goalHistory)) throw new Error('Invalid goal history.');
+    goalHistory = goalHistory ?? [];
+    const dates = datesBetween(selection.start, selection.end);
+    // Callback returns [] for no logged food, null for unreadable data.
+    const daily = dates.map(date => {
+      const entries = foodForDate(date);
+      if (entries !== null && !Array.isArray(entries)) throw new Error('Invalid daily food records.');
+      return { date, totals: entries === null ? null : summarize(entries), potentiallyIncomplete: date === today };
+    });
+    const byDate = new Map(daily.map(day => [day.date, day]));
+    const measurements = (weights ?? []).filter(w => calendarDate(w.date) && w.date <= today && finite(w.weight) && w.weight > 0)
+      .map(w => ({ date: w.date, weight: w.weight })).sort((a, b) => a.date.localeCompare(b.date));
+    const inPeriod = (start, end) => measurements.filter(w => start <= w.date && w.date <= end);
+    const intake = chartBuckets(dates, selection.intakeGranularity, today).map(bucket => ({
+      ...bucket, ...intakeStats(bucket.dates.map(date => byDate.get(date))),
+      goals: Object.fromEntries(['protein', 'calories'].map(key => [key, goalReference(goalHistory, bucket.dates, key)]))
+    }));
+    const weight = chartBuckets(dates, selection.weightGranularity, today).map(bucket => ({
+      ...bucket, ...weightStats(inPeriod(bucket.start, bucket.end), bucket.eligibleDays),
+      goal: goalReference(goalHistory, bucket.dates, 'weight'),
+      // Short-range rolling averages look back before the visible range when needed.
+      ...(selection.weightGranularity === 'day' ? { rolling: {
+        start: shiftDate(bucket.end, -6), end: bucket.end,
+        ...weightStats(inPeriod(shiftDate(bucket.end, -6), bucket.end), 7)
+      } } : {})
+    }));
+    return { ...selection, weightDataAvailable, goalHistoryAvailable, daily, intake, weight,
+      summary: { intake: intakeStats(daily), weight: weightStats(inPeriod(selection.start, selection.end), dates.length) },
+      // Today is included when the nutrient is known, even though more food may be logged later.
+      currentDayPolicy: 'included-if-known; potentially-incomplete' };
+  }
   function escapeHTML(value) {
     return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   }
-  const api = { localDateKey, calendarDate, shiftDate, dateRange, validLogDate, numberInput, foodValues, read, write, migrateFoodLog, templateFromEntry, makeFoodEntry, templateKey, summarize, escapeHTML };
+  const api = { localDateKey, calendarDate, shiftDate, dateRange, validLogDate, numberInput, foodValues, read, write, migrateFoodLog, templateFromEntry, makeFoodEntry, templateKey, summarize, chartRange, buildTrendData, goalAt, goalReference, recordGoalHistory, escapeHTML };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FuelData = api;
 })(globalThis);
