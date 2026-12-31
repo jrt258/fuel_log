@@ -16,7 +16,7 @@ This roadmap records the agreed six-branch plan and the follow-up polish work. E
 | 4 | `feature/chart-data` | Merged | [PR #5](https://github.com/jrt258/fuel_log/pull/5) |
 | 5 | `feature/trends-screen` | Merged | [PR #6](https://github.com/jrt258/fuel_log/pull/6) |
 | 6 | `feature/ios-polish` | Merged | [PR #7](https://github.com/jrt258/fuel_log/pull/7) |
-| 7 | `fix/mobile-polish` | Implemented; awaiting owner review/merge | PR pending |
+| 7 | `fix/mobile-polish` | Implemented; awaiting owner review/merge | [PR #8](https://github.com/jrt258/fuel_log/pull/8) |
 | 8 | `feature/logging-refinements` | Planned; not started | — |
 | 9 | `feature/offline-reliability` | Planned; not started | — |
 
