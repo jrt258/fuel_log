@@ -10,14 +10,16 @@ This roadmap records the agreed six-branch plan. Each phase starts from the late
 
 | Phase | Branch | Status | Pull request |
 |---|---|---|---|
-| 1 | `fix/data-integrity` | Planned | — |
+| 1 | `fix/data-integrity` | Implemented; awaiting PR merge | See branch PR |
 | 2 | `feature/today-screen` | Planned | — |
 | 3 | `feature/food-logging` | Planned | — |
 | 4 | `feature/chart-data` | Planned | — |
 | 5 | `feature/trends-screen` | Planned | — |
 | 6 | `feature/ios-polish` | Planned | — |
 
-**Next phase:** 1, once this documentation PR has been merged and the owner authorizes implementation. No application changes have been started by this roadmap.
+**Next checkpoint:** Review and merge the Phase 1 PR. Begin Phase 2 only after merge and owner authorization.
+
+Phase 1 verification: 12 automated Node tests passed (pure data functions and inline app logic with DOM/storage/Chart.js test doubles). Real browser and iPhone checks remain pending; the local Chromium executable could not launch. Existing legacy records are read without rewriting; stable IDs are persisted when a day is successfully modified. Legacy numeric zeros remain intact because their original intent cannot be recovered.
 
 ## Phase 1 — Data integrity and reliability
 
