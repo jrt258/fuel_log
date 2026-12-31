@@ -1,6 +1,20 @@
 # FuelLog changelog
 
-## Phase 5 — Trends and visualizations (pending owner review/merge)
+## Phase 6 — iOS polish and data portability (pending owner review/merge)
+
+- Added a relative-scope standalone web app manifest, original 180px Apple touch icon and 192/512px PNG manifest icons. Improved safe-area spacing on both sides, native input color scheme, 44px controls, reduced motion and a visual-viewport-aware keyboard mode that temporarily hides fixed navigation/undo while the touch keyboard is open.
+- Added Data & backup under Goals: versioned JSON download of every known FuelLog record (food dates, weight, goals and goal history, recents and favorites), plus separately downloadable food and weight CSVs. CSV headers include dates and units; numeric zero is preserved, unknown nutrients are blank, and user text is quoted and protected against spreadsheet formula injection.
+- Restore requires a validated v1 backup, shows counts, requires explicit replacement confirmation, and refreshes all in-memory views on success. It replaces known FuelLog records only, leaving unrelated localStorage keys alone. A recovery journal stores exact prior raw records before any changes, handles interrupted or failed writes, and prevents normal reads/writes if recovery is pending. A restore may be refused if storage cannot reserve recovery space; reload when storage is available without clearing site data. Close other FuelLog tabs before restoring and download a current backup first.
+- All processing is local; nothing is uploaded. Existing logs are not rewritten on upgrade or backup. Home-screen help notes that Safari and installed web app storage may differ; backup and restore if necessary. No service worker was added, so offline startup is not guaranteed.
+
+### Verification
+
+Run `node --test tests/*.test.cjs`: 53 passed, 0 failed (42 previous and 11 new). New tests include backup round-trip, malformed and foreign files, recovery-space quota failure, exact rollback after mid-restore failure, pending recovery, corrupt journal protection, CSV encoding, confirmation cancellation, UI refresh and startup recovery. Static markup nesting, unique IDs, input labels, three chart canvases, manifest links, and actual PNG dimensions (180/192/512) checked; `git diff --check` passed. App tests use DOM/storage/Chart.js doubles. Chromium could not launch; actual iPhone home-screen install, keyboard, light/dark rendering, charts and file downloads remain manual checks.
+
+Manual final review: from the existing Safari app, download a JSON backup before changing anything. Confirm prior records, export both CSVs, open the backup preview (cancel initially), and verify on a disposable/test dataset or separate browser context that confirmed restore restores the expected dates, goals, recents/favorites and weight, including after reload. Check the home-screen installation, light/dark mode, keyboard and every chart range. Do not clear site data. If home-screen storage is separate, use the exported backup to transfer records. Review and merge the last PR only when ready.
+
+
+## Phase 5 — Trends and visualizations (merged, PR #6)
 
 - Replaced the overlapping old chart screens with one Trends page containing separate calorie (blue), protein (green), and weight (amber) cards, one 7D/1M/3M/6M/1Y selector, previous/next period controls and Back to latest. Period navigation uses contiguous covered dates and reverses exact anchors; changing range returns to latest.
 - Calories/protein use zero-based daily bars for 7D, weekly daily averages for 1M/3M, and monthly daily averages for 6M/1Y. Show the known-day mean and coverage; zero is explicitly marked with a baseline dot, unknown/unlogged values are blank, and current-day buckets have a lighter bar and asterisk. Dashed recorded targets appear only where applicable.
@@ -12,7 +26,7 @@
 
 Run `node --test tests/*.test.cjs`: 42 passed, including adapted integration assertions and seven new tests for all five ranges, contiguous navigation, chart datasets and zero/gap semantics, recorded weights/rolling averages, goal references, tap drill-down/daily-log navigation, fallback and dark-mode configurations. Static markup nesting, unique IDs, label targets and all three chart canvases checked; `git diff --check` passed. Automated app checks use test doubles. Chromium could not launch (missing binary), so actual Chart.js drawing, representative iPhone-width rendering and real iPhone touch remain unverified.
 
-Manual review: use the Trends page at each range and switch periods; inspect zeros, missing days and today's bucket; tap a daily bar and return to its food log; open View data, log weight, and review weight history and Goals in both light/dark modes. Do not clear local storage. Phase 6 waits for merge and owner authorization.
+Manual review: use the Trends page at each range and switch periods; inspect zeros, missing days and today's bucket; tap a daily bar and return to its food log; open View data, log weight, and review weight history and Goals in both light/dark modes. Do not clear local storage. Phase 6 began after merge and owner authorization.
 
 ## Phase 4 — Chart aggregation and accuracy (merged, PR #5)
 

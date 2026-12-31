@@ -57,6 +57,7 @@
     return false;
   }
   function read(storage, key, fallback) {
+    assertNoRestore(storage);
     const raw = storage.getItem(key);
     if (raw === null) return fallback;
     const value = JSON.parse(raw);
@@ -266,10 +267,132 @@
       // Today is included when the nutrient is known, even though more food may be logged later.
       currentDayPolicy: 'included-if-known; potentially-incomplete' };
   }
+  // Versioned, local-only portability. Only FuelLog's known keys are ever touched.
+  const restoreJournalKey = 'fl_restore_journal_v1';
+  const portableKeys = new Set(['fl_weight', 'fl_goals', 'fl_recent', 'fl_favorites']);
+  function isPortableKey(key) {
+    return typeof key === 'string' && (portableKeys.has(key) ||
+      (key.startsWith('fl_food_') && !!calendarDate(key.slice(8))));
+  }
+  function portableStorageKeys(storage) {
+    const keys = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (isPortableKey(key)) keys.push(key);
+      else if (key?.startsWith('fl_food_')) throw new Error('An existing food date key is invalid. No data was changed.');
+    }
+    return [...new Set(keys)].sort();
+  }
+  function assertNoRestore(storage) {
+    if (storage.getItem(restoreJournalKey) !== null) throw new Error('An unfinished restore must be recovered first.');
+  }
+  function validateBackup(backup) {
+    if (!record(backup) || backup.format !== 'FuelLog' || backup.version !== 1 ||
+      typeof backup.exportedAt !== 'string' || !Number.isFinite(Date.parse(backup.exportedAt)) ||
+      !record(backup.records)) throw new Error('Choose a valid FuelLog version 1 backup.');
+    for (const [key, value] of Object.entries(backup.records)) {
+      if (!isPortableKey(key) || !validStored(key, value)) throw new Error('The backup contains an invalid or unsupported record.');
+    }
+    return backup;
+  }
+  function parseBackup(text) {
+    let backup;
+    try { backup = JSON.parse(text); } catch { throw new Error('The file is not valid JSON.'); }
+    return validateBackup(backup);
+  }
+  function createBackup(storage, now = new Date()) {
+    assertNoRestore(storage);
+    const records = {};
+    for (const key of portableStorageKeys(storage)) {
+      const value = read(storage, key, null);
+      if (value === null) throw new Error('Saved data changed during export. Try again.');
+      records[key] = value;
+    }
+    return validateBackup({format:'FuelLog',version:1,exportedAt:now.toISOString(),records});
+  }
+  function backupSummary(backup) {
+    const records = validateBackup(backup).records;
+    const foods = Object.entries(records).filter(([key])=>key.startsWith('fl_food_'));
+    return { foodDays:foods.filter(([,entries])=>entries.length>0).length,
+      foodEntries:foods.reduce((sum,[,entries])=>sum+entries.length,0),
+      weights:(records.fl_weight??[]).length, favorites:(records.fl_favorites??[]).length,
+      recents:(records.fl_recent??[]).length, goals:Object.hasOwn(records,'fl_goals') };
+  }
+  // The journal is committed before data is touched. It contains the exact original
+  // raw strings, including records that may be unreadable, and all touched keys.
+  // Recovery is idempotent and removes only the listed FuelLog records. If storage
+  // becomes inaccessible the journal survives, and normal app reads/writes stop.
+  function recoverRestore(storage) {
+    const raw = storage.getItem(restoreJournalKey);
+    if (raw === null) return false;
+    const journal = JSON.parse(raw);
+    if (!record(journal) || journal.version !== 1 || !Array.isArray(journal.before) ||
+      !journal.before.every(item=>record(item) && isPortableKey(item.key) &&
+        (item.raw === null || typeof item.raw === 'string')) ||
+      new Set(journal.before.map(item=>item.key)).size !== journal.before.length) {
+      throw new Error('Restore recovery record is invalid. Do not clear browser data.');
+    }
+    // Remove replacements first so the original values fit within the same quota
+    // that existed when the journal was successfully written.
+    for (const item of journal.before) storage.removeItem(item.key);
+    for (const item of journal.before) if (item.raw !== null) storage.setItem(item.key,item.raw);
+    storage.removeItem(restoreJournalKey);
+    return true;
+  }
+  function restoreBackup(storage, backup) {
+    const records = validateBackup(backup).records;
+    assertNoRestore(storage);
+    // Serialize before mutation, including unknown legacy fields that are retained.
+    const incoming = Object.entries(records).map(([key,value])=>[key,JSON.stringify(value)]);
+    const keys = [...new Set([...portableStorageKeys(storage),...incoming.map(([key])=>key)])].sort();
+    const before = keys.map(key=>({key,raw:storage.getItem(key)}));
+    try { storage.setItem(restoreJournalKey,JSON.stringify({version:1,before})); }
+    catch { throw new Error('Restore could not reserve recovery space. Existing data was not changed.'); }
+    try {
+      for (const key of keys) storage.removeItem(key);
+      for (const [key,value] of incoming) storage.setItem(key,value);
+      storage.removeItem(restoreJournalKey);
+    } catch {
+      try { recoverRestore(storage); }
+      catch {
+        const error = new Error('Restore was interrupted and recovery is pending. Reload without clearing browser data.');
+        error.recoveryPending = true;
+        throw error;
+      }
+      throw new Error('Restore failed. Your previous data was restored.');
+    }
+    return backupSummary(backup);
+  }
+  function csvCell(value) {
+    if (value == null) return '""';
+    let text = String(value);
+    // Prevent spreadsheet formula injection, even after whitespace/control prefixes.
+    // Numeric cells are actual numbers, not user-entered text.
+    if (typeof value === 'string' && (/^[\s\u0000-\u001f\u007f\ufeff]*[=+\-@]/u.test(text) || /^[\t\r\n]/.test(text))) text = "'" + text;
+    return '"' + text.replace(/"/g,'""') + '"';
+  }
+  function csvRows(rows) { return rows.map(row=>row.map(csvCell).join(',')).join('\r\n') + '\r\n'; }
+  function foodCSV(backup) {
+    const records = validateBackup(backup).records;
+    const rows = [['date','entry_id','food','servings','protein_total_g','calories_total_kcal','protein_per_serving_g','calories_per_serving_kcal']];
+    for (const key of Object.keys(records).filter(key=>key.startsWith('fl_food_')).sort()) {
+      const date = key.slice(8);
+      for (const entry of migrateFoodLog(records[key],date)) {
+        rows.push([date,entry.id,entry.name,entry.qty??1,entry.protein,entry.calories,entry.perProtein,entry.perCalories]);
+      }
+    }
+    return csvRows(rows);
+  }
+  function weightCSV(backup) {
+    const records = validateBackup(backup).records;
+    const rows = [['date','weight_lb']];
+    for (const entry of [...(records.fl_weight??[])].sort((a,b)=>a.date.localeCompare(b.date))) rows.push([entry.date,entry.weight]);
+    return csvRows(rows);
+  }
   function escapeHTML(value) {
     return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   }
-  const api = { localDateKey, calendarDate, shiftDate, dateRange, validLogDate, numberInput, foodValues, read, write, migrateFoodLog, templateFromEntry, makeFoodEntry, templateKey, summarize, chartRange, buildTrendData, goalAt, goalReference, recordGoalHistory, escapeHTML };
+  const api = { localDateKey, calendarDate, shiftDate, dateRange, validLogDate, numberInput, foodValues, read, write, migrateFoodLog, templateFromEntry, makeFoodEntry, templateKey, summarize, chartRange, buildTrendData, goalAt, goalReference, recordGoalHistory, createBackup, parseBackup, validateBackup, backupSummary, restoreBackup, recoverRestore, foodCSV, weightCSV, restoreJournalKey, escapeHTML };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FuelData = api;
 })(globalThis);
