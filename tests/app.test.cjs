@@ -20,7 +20,7 @@ function setup() {
       const classes = new Set();
       elements.set(id, {id, value:'', textContent:'', innerHTML:'', hidden:false, style:{}, validity:{badInput:false}, dataset:{},
         classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x)},
-        addEventListener(){}, appendChild(){}, querySelectorAll(){return []}, focus(){}, getContext(){return {clearRect(){},fillText(){}}}});
+        attributes:{}, setAttribute(k,v){this.attributes[k]=String(v)}, removeAttribute(k){delete this.attributes[k]}, addEventListener(){}, appendChild(){}, querySelectorAll(){return []}, focus(){}, getContext(){return {clearRect(){},fillText(){}}}});
     }
     return elements.get(id);
   };
@@ -29,7 +29,7 @@ function setup() {
   const sandbox = { FuelData:core, Date, Math,
     localStorage:{getItem(k){if(failRead)throw Error('read failure');return map.get(k)??null},setItem(k,v){if(fail)throw Error('quota');map.set(k,v)}},
     document:{getElementById:element,createElement:()=>element('created'),addEventListener(){},querySelectorAll(){return []},body:{appendChild(){}}},
-    window:{addEventListener(){},matchMedia(){return {matches:false}}},
+    window:{addEventListener(){},scrollTo(){},matchMedia(){return {matches:false}}},
     Chart: class {constructor(ctx,config){charts.push(config)} destroy(){}}, setInterval(){},setTimeout(){},
   };
   vm.createContext(sandbox); vm.runInContext(source,sandbox);
@@ -49,11 +49,13 @@ test('existing data, safe rendering, zero recents and missing macros', () => {
   a.run('addFood()');
   let saved=JSON.parse(a.map.get('fl_food_'+a.date));
   assert.equal(saved.length,3); assert.equal(saved[2].protein,0);
+  a.run('renderIntakeChart()');
   assert.equal(a.charts.at(-1).data.datasets[0].data.at(-1),10);
   a.element('food-name').value='Unknown protein'; a.element('food-calories').value='200';
   a.run('addFood()');
   saved=JSON.parse(a.map.get('fl_food_'+a.date));
   assert.equal(saved[3].protein,null);
+  a.run('renderIntakeChart()');
   assert.equal(a.charts.at(-1).data.datasets[0].data.at(-1),null);
   assert.match(a.element('food-list-card').innerHTML,/Protein unknown/);
   a.run('removeFood(foodLog[0].id)');
@@ -94,4 +96,87 @@ test('midnight resume follows today while preserving historical selection', () =
   assert.equal(a.element('weight-date').value,a.date);
   a.run("lastToday = FuelData.shiftDate(todayKey(), -1); activeLogDate = '2020-01-01'; foodDateInput.value = activeLogDate; refreshToday()");
   assert.equal(a.element('food-date').value,'2020-01-01');
+});
+
+test('Today shows two intake cards with selected date and safe target comparisons', () => {
+  const a=setup();
+  const html=a.element('metrics-grid').innerHTML;
+  assert.ok(html.indexOf('Calories') < html.indexOf('Protein'));
+  assert.doesNotMatch(html,/Weight/);
+  assert.match(html,/2,050 kcal remaining/);
+  assert.equal(a.element('day-title').textContent,'Today');
+  assert.equal(a.element('log-date-badge').textContent,'2 items');
+  assert.equal(a.element('next-day').disabled,true);
+  assert.equal(a.element('return-today').hidden,true);
+  a.run('goals.calories = 100; renderMetrics()');
+  assert.match(a.element('metrics-grid').innerHTML,/50 kcal above target/);
+  a.run('goals.calories = 0; renderMetrics()');
+  assert.match(a.element('metrics-grid').innerHTML,/No target set/);
+  assert.equal(a.element('food-form-card').hidden,true);
+});
+test('date arrows and calendar change totals and food log together, never select future', () => {
+  const a=setup();
+  const yesterday=core.shiftDate(a.date,-1);
+  a.map.set('fl_food_'+yesterday,JSON.stringify([{name:'Yesterday',protein:0,calories:20}]));
+  a.run('stepLogDate(-1)');
+  assert.equal(a.element('food-date').value,yesterday);
+  assert.match(a.element('food-list-card').innerHTML,/Yesterday/);
+  assert.match(a.element('metrics-grid').innerHTML,/2,180 kcal remaining/);
+  assert.match(a.element('metrics-grid').innerHTML,/current target/);
+  assert.equal(a.element('log-date-badge').textContent,'1 item');
+  assert.equal(a.element('next-day').disabled,false);
+  assert.equal(a.element('return-today').hidden,false);
+  a.run('stepLogDate(1)');
+  assert.equal(a.element('food-date').value,a.date);
+  assert.equal(a.run('stepLogDate(1)'),false);
+  assert.equal(a.element('food-date').value,a.date);
+  a.run("selectLogDate('2020-01-01')");
+  assert.match(a.element('food-list-card').innerHTML,/No food logged/);
+  assert.match(a.element('metrics-grid').innerHTML,/No food logged/);
+  a.run('selectLogDate(todayKey())');
+  assert.equal(a.element('day-title').textContent,'Today');
+});
+test('form toggle preserves draft, saves historical entry to correct day and closes only on success', () => {
+  const a=setup();
+  a.run('toggleFoodForm()');
+  assert.equal(a.element('food-form-card').hidden,false);
+  assert.equal(a.element('toggle-food').attributes['aria-expanded'],'true');
+  a.element('food-name').value='Draft';
+  a.run('toggleFoodForm();toggleFoodForm();stepLogDate(-1)');
+  assert.equal(a.element('food-name').value,'Draft');
+  a.element('food-protein').value='0';
+  a.element('food-calories').value='100';
+  a.failWrites(true);a.run('addFood()');
+  assert.equal(a.element('food-form-card').hidden,false);
+  a.failWrites(false);a.run('addFood()');
+  assert.equal(a.element('food-form-card').hidden,true);
+  assert.equal(JSON.parse(a.map.get('fl_food_'+core.shiftDate(a.date,-1)))[0].name,'Draft');
+  assert.equal(JSON.parse(a.map.get('fl_food_'+a.date)).length,2);
+});
+test('Trends preserves chart controls, weight logging and Goals; returning retains log day', () => {
+  const a=setup();
+  a.run('stepLogDate(-1)');
+  assert.equal(a.charts.length,0);
+  a.run("switchSection('trends', document.getElementById('nav-trends'))");
+  assert.equal(a.charts.length,2);
+  a.run("switchTrend('weight')");
+  assert.equal(a.element('trend-intake').hidden,true);
+  assert.equal(a.element('trend-weight').hidden,false);
+  a.element('weight-input').value='171'; a.run('addWeight()');
+  assert.match(a.element('weight-summary').innerHTML,/171.0/);
+  assert.match(a.element('weight-list-card').innerHTML,/171.0/);
+  a.run("switchSection('goals', document.getElementById('nav-goals'))");
+  assert.equal(a.element('goal-protein').value,150);
+  a.run("switchSection('log', document.getElementById('nav-log'))");
+  assert.equal(a.element('food-date').value,core.shiftDate(a.date,-1));
+  assert.equal(a.element('nav-log').attributes['aria-current'],'page');
+});
+test('incomplete totals do not show a misleading remaining amount', () => {
+  const a=setup();
+  a.element('food-name').value='Missing protein';a.element('food-calories').value='20';
+  a.run('addFood()');
+  const html=a.element('metrics-grid').innerHTML;
+  assert.match(html,/Incomplete total/);
+  assert.doesNotMatch(html,/140 g remaining/);
+  assert.match(html,/totals marked \+ are partial/);
 });
