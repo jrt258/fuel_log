@@ -1,0 +1,97 @@
+// Exercise actual inline app logic with a minimal DOM/storage and Chart.js test double.
+// This is not a browser rendering test.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const core = require('../fuel-data.js');
+const source = fs.readFileSync(new URL('../index.html', 'file://' + __filename), 'utf8').match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+function setup() {
+  const date = core.localDateKey();
+  const original = [{name:'<img onerror="evil()">',protein:0,calories:100},{name:'Legacy',protein:10,calories:50,qty:2}];
+  const map = new Map([
+    ['fl_food_'+date,JSON.stringify(original)],
+    ['fl_recent', JSON.stringify([{name:'Zero',protein:0,calories:0}])],
+    ['fl_goals',JSON.stringify({protein:150,calories:2200,weight:170})]
+  ]);
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      const classes = new Set();
+      elements.set(id, {id, value:'', textContent:'', innerHTML:'', hidden:false, style:{}, validity:{badInput:false}, dataset:{},
+        classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x)},
+        addEventListener(){}, appendChild(){}, querySelectorAll(){return []}, focus(){}, getContext(){return {clearRect(){},fillText(){}}}});
+    }
+    return elements.get(id);
+  };
+  let fail = false, failRead = false;
+  const charts = [];
+  const sandbox = { FuelData:core, Date, Math,
+    localStorage:{getItem(k){if(failRead)throw Error('read failure');return map.get(k)??null},setItem(k,v){if(fail)throw Error('quota');map.set(k,v)}},
+    document:{getElementById:element,createElement:()=>element('created'),addEventListener(){},querySelectorAll(){return []},body:{appendChild(){}}},
+    window:{addEventListener(){},matchMedia(){return {matches:false}}},
+    Chart: class {constructor(ctx,config){charts.push(config)} destroy(){}}, setInterval(){},setTimeout(){},
+  };
+  vm.createContext(sandbox); vm.runInContext(source,sandbox);
+  const run = s => vm.runInContext(s,sandbox);
+  return {date,original,map,element,run,charts,failWrites:v=>fail=v,failReads:v=>failRead=v};
+}
+test('existing data, safe rendering, zero recents and missing macros', () => {
+  const a=setup();
+  assert.equal(a.map.get('fl_food_'+a.date),JSON.stringify(a.original));
+  assert.match(a.element('food-list-card').innerHTML,/&lt;img/);
+  assert.doesNotMatch(a.element('food-list-card').innerHTML,/<img/);
+  a.run('selectRecent(0)');
+  assert.equal(a.element('food-protein').value,0);
+  assert.equal(a.element('food-calories').value,0);
+  // Real DOM input values are strings.
+  a.element('food-protein').value='0'; a.element('food-calories').value='0';
+  a.run('addFood()');
+  let saved=JSON.parse(a.map.get('fl_food_'+a.date));
+  assert.equal(saved.length,3); assert.equal(saved[2].protein,0);
+  assert.equal(a.charts.at(-1).data.datasets[0].data.at(-1),10);
+  a.element('food-name').value='Unknown protein'; a.element('food-calories').value='200';
+  a.run('addFood()');
+  saved=JSON.parse(a.map.get('fl_food_'+a.date));
+  assert.equal(saved[3].protein,null);
+  assert.equal(a.charts.at(-1).data.datasets[0].data.at(-1),null);
+  assert.match(a.element('food-list-card').innerHTML,/Protein unknown/);
+  a.run('removeFood(foodLog[0].id)');
+  const after=JSON.parse(a.map.get('fl_food_'+a.date));
+  assert.equal(after.length,3); assert.equal(after[0].id,saved[1].id);
+});
+test('failed food writes and reads preserve existing data and input', () => {
+  const a=setup(), key='fl_food_'+a.date, original=a.map.get(key);
+  a.element('food-name').value='Draft'; a.element('food-protein').value='-1';
+  a.run('addFood()');
+  assert.match(a.element('food-error').textContent,/nonnegative/);
+  a.element('food-protein').value='10';
+  a.failWrites(true); a.run('addFood()');
+  assert.equal(a.map.get(key),original); assert.equal(a.element('food-name').value,'Draft');
+  assert.match(a.element('food-error').textContent,/not saved/);
+  a.failWrites(false); a.failReads(true); a.run('addFood()');
+  assert.equal(a.map.get(key),original);
+  a.failReads(false); a.run('addFood()');
+  assert.equal(JSON.parse(a.map.get(key)).length,3);
+  a.map.set(key,'{corrupt'); a.element('food-name').value='Draft 2'; a.element('food-calories').value='100';
+  a.run('addFood()'); assert.equal(a.map.get(key),'{corrupt');
+});
+test('weight and goal failures are not reported as saved', () => {
+  const a=setup();
+  a.element('weight-input').value='171.5'; a.failWrites(true); a.run('addWeight()');
+  assert.equal(a.element('weight-input').value,'171.5'); assert.equal(a.map.has('fl_weight'),false);
+  a.element('goal-protein').value='160'; a.run('saveGoals()');
+  assert.equal(JSON.parse(a.map.get('fl_goals')).protein,150);
+  assert.equal(a.element('saved-msg').classList.contains('show'),false);
+  a.failWrites(false); a.run('addWeight();saveGoals()');
+  assert.equal(JSON.parse(a.map.get('fl_weight'))[0].weight,171.5);
+  assert.equal(JSON.parse(a.map.get('fl_goals')).protein,160);
+});
+test('midnight resume follows today while preserving historical selection', () => {
+  const a=setup();
+  a.run("lastToday = FuelData.shiftDate(todayKey(), -1); activeLogDate = lastToday; foodDateInput.value = lastToday; weightDateInput.value = lastToday; refreshToday()");
+  assert.equal(a.element('food-date').value,a.date);
+  assert.equal(a.element('weight-date').value,a.date);
+  a.run("lastToday = FuelData.shiftDate(todayKey(), -1); activeLogDate = '2020-01-01'; foodDateInput.value = activeLogDate; refreshToday()");
+  assert.equal(a.element('food-date').value,'2020-01-01');
+});
