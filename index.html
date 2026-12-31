@@ -10,6 +10,9 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)" />
 <title>FuelLog</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" sizes="180x180" href="icons/fuellog-180.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="icons/fuellog-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
@@ -637,6 +640,34 @@
   .weight-management > .card { margin:8px 0; }
   .weight-management .section-heading { margin-top:16px; }
   @media (max-width:350px) { .trend-card { padding:12px 8px 8px; } .trend-range { font-size:12px; } .trend-plot { height:165px; } }
+  /* iOS / portability */
+  :root { color-scheme:light; --safe-top:env(safe-area-inset-top,0px); --safe-bottom:env(safe-area-inset-bottom,0px); --safe-left:env(safe-area-inset-left,0px); --safe-right:env(safe-area-inset-right,0px); }
+  @media (prefers-color-scheme:dark) { :root { color-scheme:dark; } input[type="date"]::-webkit-calendar-picker-indicator { filter:none; } }
+  body { padding-left:max(16px,var(--safe-left)); padding-right:max(16px,var(--safe-right)); }
+  .bottom-nav { padding-left:max(16px,var(--safe-left)); padding-right:max(16px,var(--safe-right)); }
+  input[type="date"], input[type="number"], input[type="text"], input[type="file"] { font-size:16px; scroll-margin-block:24px 110px; }
+  .btn-ghost, .date-today, .undo-bar button { min-height:44px; min-width:44px; }
+  .btn-add:disabled, .btn-ghost:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  .undo-bar { width:calc(100% - max(24px,calc(var(--safe-left) + var(--safe-right) + 24px))); }
+  body.keyboard-open .bottom-nav, body.keyboard-open .undo-bar { display:none; }
+  body.keyboard-open { padding-bottom:max(24px,var(--safe-bottom)); }
+  body.recovery-blocked .section, body.recovery-blocked .bottom-nav { display:none !important; }
+  .data-tools { padding:14px; display:flex; flex-direction:column; gap:12px; }
+  .data-tools p { color:var(--text2); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+  .data-tools h3 { font-size:14px; font-weight:600; }
+  .data-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .data-actions .btn-ghost { width:100%; min-height:44px; font-size:13px; }
+  .restore-tools { border-top:1px solid var(--border); padding-top:12px; display:flex; flex-direction:column; gap:8px; }
+  .restore-tools input[type="file"] { max-width:100%; width:100%; min-height:44px; color:var(--text); padding:5px 0; }
+  .restore-tools input[type="file"]::file-selector-button { min-height:44px; border:1px solid var(--border-strong); background:var(--surface2); color:var(--text); font:500 13px 'DM Sans',sans-serif; padding:8px 12px; border-radius:8px; margin-right:8px; cursor:pointer; }
+  .restore-review { padding:10px 12px; border-radius:9px; background:var(--surface2); }
+  .data-tools .restore-warning { color:var(--red-text); }
+  .data-status { padding:9px 10px; background:var(--surface2); border-radius:8px; }
+  .data-status[data-error="true"] { color:var(--red-text); background:var(--red-bg); }
+  .install-help { font-size:13px; padding:12px 14px; line-height:1.5; color:var(--text2); }
+  .install-help strong { color:var(--text); }
+  @media (prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto!important; transition-duration:0s!important; } }
 </style>
 </head>
 <body>
@@ -837,6 +868,32 @@
       </div>
     </div>
   </div>
+  <h2 class="section-heading">Data &amp; backup</h2>
+  <div class="card data-tools">
+    <p>Your records stay in this browser. Keep a backup before clearing browser data, changing devices or restoring another file.</p>
+    <button class="btn-add" type="button" onclick="downloadBackup()">Download JSON backup</button>
+    <div class="data-actions">
+      <button class="btn-ghost" type="button" onclick="downloadCSV('food')">Food CSV</button>
+      <button class="btn-ghost" type="button" onclick="downloadCSV('weight')">Weight CSV</button>
+    </div>
+    <div class="restore-tools">
+      <h3>Restore from backup</h3>
+      <p>Select a FuelLog JSON backup to review before replacing your current records.</p>
+      <label class="field-label" for="backup-file">Backup file</label>
+      <input type="file" id="backup-file" accept=".json,application/json" />
+      <div id="restore-review" class="restore-review" hidden>
+        <p id="restore-preview"></p>
+        <p class="restore-warning">Restore replaces all FuelLog records on this device. Download a current backup first and close other FuelLog tabs.</p>
+      </div>
+      <button class="btn-ghost" type="button" id="restore-button" onclick="confirmRestore()" disabled>Restore backup</button>
+    </div>
+    <p id="data-status" class="data-status" role="status" aria-live="polite" hidden></p>
+  </div>
+  <h2 class="section-heading">On your iPhone</h2>
+  <div class="card install-help">
+    <strong>Add FuelLog to your Home Screen</strong>
+    <p>In Safari, use Share → Add to Home Screen. It opens like an app. The home-screen app may have separate storage from Safari. If your records are not visible, restore a backup from Safari. Offline startup is not guaranteed.</p>
+  </div>
 </div>
 
 <!-- BOTTOM NAV -->
@@ -876,7 +933,16 @@ function storageFeedback(key, message) {
   el.textContent = [...new Set(storageErrors.values())].join(' ');
   el.hidden = !storageErrors.size;
 }
+let restoreBlocked = false;
+function blockRestoreRecovery() {
+  restoreBlocked = true;
+  document.body.classList?.add('recovery-blocked');
+  storageFeedback('restore', 'FuelLog storage or restore recovery is unavailable. Reload when browser storage is available. Do not clear site data.');
+}
+try { FuelData.recoverRestore(localStorage); }
+catch { blockRestoreRecovery(); }
 function load(key, def) {
+  if (restoreBlocked) return def;
   try {
     const result = FuelData.read(localStorage, key, def);
     // A successful read does not resolve a previous write failure.
@@ -888,6 +954,7 @@ function load(key, def) {
   }
 }
 function save(key, val) {
+  if (restoreBlocked) return false;
   if (storageErrors.get(key)?.startsWith('Could not read')) return false;
   try {
     FuelData.write(localStorage, key, val);
@@ -1594,6 +1661,7 @@ function renderVisibleCharts() {
   if (currentSection === 'trends') renderTrends();
 }
 function switchSection(name, btn) {
+  if (restoreBlocked) return;
   if (!['log', 'trends', 'goals'].includes(name)) return;
   if (currentSection === 'trends' && name !== 'trends') destroyTrendCharts();
   currentSection = name;
@@ -1611,6 +1679,134 @@ function switchSection(name, btn) {
   if (name === 'trends') { weightLog = load('fl_weight', []); renderWeightList(); renderMetrics(); renderVisibleCharts(); }
   window.scrollTo(0, 0);
 }
+
+// ── Data portability ────────────────────────────────────────────────────────
+let pendingBackup = null, backupReadToken = 0;
+function dataStatus(message, isError = false) {
+  const el = document.getElementById('data-status');
+  el.textContent = message;
+  el.dataset.error = String(isError);
+  el.hidden = !message;
+}
+function downloadText(filename, text, mime) {
+  const blob = new Blob([text], {type:mime});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.style.display = 'none';
+  document.body.appendChild(a);
+  try { a.click(); } finally {
+    a.remove();
+    // Give Safari's download handler time to read the Blob URL.
+    setTimeout(()=>URL.revokeObjectURL(url), 60000);
+  }
+}
+function downloadBackup() {
+  try {
+    if (restoreBlocked) throw new Error('Restore recovery is pending.');
+    const backup = FuelData.createBackup(localStorage);
+    downloadText('FuelLog-backup-' + todayKey() + '.json', JSON.stringify(backup,null,2), 'application/json');
+    dataStatus('Backup prepared. Save the JSON file somewhere safe.');
+  } catch (error) { dataStatus('Could not export all saved records. ' + error.message,true); }
+}
+function downloadCSV(kind) {
+  if (!['food','weight'].includes(kind)) return;
+  try {
+    if (restoreBlocked) throw new Error('Restore recovery is pending.');
+    const backup = FuelData.createBackup(localStorage);
+    const csv = kind === 'food' ? FuelData.foodCSV(backup) : FuelData.weightCSV(backup);
+    // UTF-8 BOM improves imported Unicode names in spreadsheet apps.
+    downloadText('FuelLog-' + kind + '-' + todayKey() + '.csv', '\ufeff' + csv, 'text/csv;charset=utf-8');
+    dataStatus('CSV prepared. Save or open the file in your spreadsheet app.');
+  } catch (error) { dataStatus('Could not export all saved records. ' + error.message,true); }
+}
+function resetRestoreSelection() {
+  ++backupReadToken;
+  pendingBackup = null;
+  document.getElementById('restore-button').disabled = true;
+  document.getElementById('restore-review').hidden = true;
+}
+async function previewBackup(file) {
+  resetRestoreSelection();
+  const token = backupReadToken;
+  if (!file) { dataStatus(''); return; }
+  if (file.size > 10*1024*1024) { dataStatus('This backup is too large to read safely on this device.',true); return; }
+  try {
+    const text = await file.text();
+    if (token !== backupReadToken) return;
+    const backup = FuelData.parseBackup(text);
+    const counts = FuelData.backupSummary(backup);
+    pendingBackup = backup;
+    document.getElementById('restore-preview').textContent = counts.foodEntries + ' food entries across ' +
+      counts.foodDays + ' days · ' + counts.weights + ' weigh-ins · ' + counts.favorites + ' favorites · ' +
+      counts.recents + ' recents · ' + (counts.goals ? 'goals included' : 'no saved goals');
+    document.getElementById('restore-review').hidden = false;
+    document.getElementById('restore-button').disabled = false;
+    dataStatus('Backup validated. Nothing has been changed.');
+  } catch (error) {
+    if (token !== backupReadToken) return;
+    dataStatus(error.message + ' Nothing has been changed.',true);
+  }
+}
+function refreshAfterRestore() {
+  storageErrors.clear(); storageFeedback('restore','');
+  goals = load('fl_goals',{protein:0,calories:0,weight:0});
+  weightLog = load('fl_weight',[]);
+  const today = todayKey();
+  lastToday = today; activeLogDate = today;
+  foodDateInput.value = today; foodDateInput.max = today;
+  weightDateInput.value = today; weightDateInput.max = today;
+  document.getElementById('weight-input').value = '';
+  clearFoodDraft(); dismissUndo(); setFoodForm(false);
+  for (const section of ['food','weight','goal']) fieldError(section);
+  document.getElementById('date-error').hidden = true;
+  document.getElementById('saved-msg').classList.remove('show');
+  trendRange = '7D'; trendEnd = null; trendFutureEnds = []; trendData = null;
+  destroyTrendCharts();
+  foodLog = getFoodLog();
+  renderFoodList(); renderMetrics(); renderQuickFoods(); renderWeightList(); loadGoalsForm();
+  renderVisibleCharts();
+}
+function confirmRestore() {
+  if (restoreBlocked || !pendingBackup) return false;
+  if (!window.confirm('Replace all FuelLog food, weight, goal, favorite and recent records with this backup? Days absent from the file will be removed. Unsaved edits and undo will be cleared. Make sure you have saved a current backup and closed other FuelLog tabs.')) {
+    dataStatus('Restore cancelled. Nothing has been changed.');
+    return false;
+  }
+  try { FuelData.restoreBackup(localStorage,pendingBackup); }
+  catch (error) {
+    if (error.recoveryPending) blockRestoreRecovery();
+    dataStatus(error.message,true);
+    return false;
+  }
+  resetRestoreSelection();
+  document.getElementById('backup-file').value = '';
+  refreshAfterRestore();
+  dataStatus('Backup restored. Your saved records have been refreshed.');
+  return true;
+}
+document.getElementById('backup-file').addEventListener('change',event=>previewBackup(event.target.files?.[0]));
+
+// On touch devices, hide fixed bottom controls when a software keyboard actually
+// reduces the visual viewport. The native input stays at 16px and normal scrolling works.
+let keyboardBaseline = 0;
+function updateKeyboardLayout() {
+  const viewport = window.visualViewport;
+  const input = document.activeElement;
+  const editingText = input?.tagName === 'INPUT' && ['text','number'].includes(input.type);
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  if (!editingText || !touch || !viewport) keyboardBaseline = 0;
+  else if (!keyboardBaseline) keyboardBaseline = Math.max(window.innerHeight || 0,viewport.height);
+  const open = !!(editingText && touch && viewport && keyboardBaseline - viewport.height > 120 && viewport.scale === 1);
+  document.body.classList?.toggle('keyboard-open',open);
+}
+window.visualViewport?.addEventListener('resize',updateKeyboardLayout);
+document.addEventListener('focusin',updateKeyboardLayout);
+document.addEventListener('focusout',()=>setTimeout(updateKeyboardLayout,0));
+window.addEventListener('resize',updateKeyboardLayout);
+// A different tab may begin a restore. Never write into its intermediate state.
+window.addEventListener('storage',event=>{
+  if (event.key === FuelData.restoreJournalKey && event.newValue !== null) blockRestoreRecovery();
+});
 
 // ── Enter key shortcuts ───────────────────────────────────────────────────────
 document.getElementById('food-calories').addEventListener('keydown', e => { if (e.key === 'Enter') addFood(); });

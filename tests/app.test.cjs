@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const core = require('../fuel-data.js');
 const source = fs.readFileSync(new URL('../index.html', 'file://' + __filename), 'utf8').match(/<script>\s*([\s\S]*?)<\/script>/)[1];
-function setup({ dark=false, chartAvailable=true } = {}) {
+function setup({ dark=false, chartAvailable=true, initial={}, confirm=true } = {}) {
   const date = core.localDateKey();
   const original = [{name:'<img onerror="evil()">',protein:0,calories:100},{name:'Legacy',protein:10,calories:50,qty:2}];
   const map = new Map([
@@ -14,6 +14,7 @@ function setup({ dark=false, chartAvailable=true } = {}) {
     ['fl_recent', JSON.stringify([{name:'Zero',protein:0,calories:0}])],
     ['fl_goals',JSON.stringify({protein:150,calories:2200,weight:170})]
   ]);
+  for (const [key,value] of Object.entries(initial)) map.set(key,value);
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) {
@@ -27,9 +28,9 @@ function setup({ dark=false, chartAvailable=true } = {}) {
   let fail = false, failRead = false;
   const charts = [];
   const sandbox = { FuelData:core, Date, Math,
-    localStorage:{getItem(k){if(failRead)throw Error('read failure');return map.get(k)??null},setItem(k,v){if(fail)throw Error('quota');map.set(k,v)}},
+    localStorage:{get length(){return map.size},key(i){return Array.from(map.keys())[i]??null},getItem(k){if(failRead)throw Error('read failure');return map.get(k)??null},setItem(k,v){if(fail)throw Error('quota');map.set(k,String(v))},removeItem(k){if(fail)throw Error('quota');map.delete(k)}},
     document:{getElementById:element,createElement:()=>element('created'),addEventListener(){},querySelectorAll(){return []},body:{appendChild(){}}},
-    window:{confirm(){return true},addEventListener(){},scrollTo(){},matchMedia(){return {matches:dark}}},
+    window:{confirm(){return confirm},addEventListener(){},scrollTo(){},matchMedia(){return {matches:dark}}},
     Chart: chartAvailable ? class {constructor(ctx,config){config.canvasId=ctx.id;charts.push(config);this.config=config} destroy(){this.config.destroyed=true}} : undefined, setInterval(){},setTimeout(){},
   };
   vm.createContext(sandbox); vm.runInContext(source,sandbox);
@@ -393,4 +394,51 @@ test('dark mode uses distinct readable metric colors; adding weight redraws with
   assert.equal(a.chartFor('weight').data.datasets[0].borderColor,'#e09a2a');
   assert.equal(a.chartFor('weight').data.datasets[0].data.at(-1),172);
   assert.match(a.element('weight-list-card').innerHTML,/172.0/);
+});
+test('backup preview rejects invalid files and confirmation cancel leaves browser records untouched', async () => {
+  const a=setup({confirm:false});
+  const before=Object.fromEntries(a.map);
+  await a.run("previewBackup({size:3,text:async()=>'{x}'})");
+  assert.equal(a.element('restore-button').disabled,true);
+  assert.match(a.element('data-status').textContent,/Nothing has been changed/);
+  await a.run("previewBackup({size:100,text:async()=>JSON.stringify({format:'FuelLog',version:1,exportedAt:new Date().toISOString(),records:{fl_recent:[]}})})");
+  assert.equal(a.element('restore-button').disabled,false);
+  assert.match(a.element('restore-preview').textContent,/0 food entries/);
+  assert.equal(a.run('confirmRestore()'),false);
+  assert.deepEqual(Object.fromEntries(a.map),before);
+});
+test('successful restore refreshes UI, history, goals, recents, favorites and clears old undo', async () => {
+  const a=setup();
+  a.run("quickAdd('recent',0)");
+  assert.notEqual(a.run('undoAction'),null);
+  await a.run(`previewBackup({size:100,text:async()=>JSON.stringify({format:'FuelLog',version:1,exportedAt:new Date().toISOString(),records:{['fl_food_'+todayKey()]:[{name:'Restored',protein:0,calories:42}],fl_weight:[{date:todayKey(),weight:173}],fl_goals:{protein:90,calories:2000,weight:170},fl_recent:[{name:'New recent',protein:1,calories:2}],fl_favorites:[{name:'New favorite',protein:2,calories:3}]}})})`);
+  assert.equal(a.run('confirmRestore()'),true);
+  assert.match(a.element('data-status').textContent,/Backup restored/);
+  assert.match(a.element('food-list-card').innerHTML,/Restored/);
+  assert.match(a.element('metrics-grid').innerHTML,/1,958 kcal remaining/);
+  assert.match(a.element('weight-list-card').innerHTML,/173.0/);
+  assert.match(a.element('favorites-list').innerHTML,/New favorite/);
+  assert.match(a.element('recents-list').innerHTML,/New recent/);
+  assert.equal(a.run('undoAction'),null);
+  assert.equal(a.element('restore-button').disabled,true);
+  assert.equal(a.map.has(core.restoreJournalKey),false);
+});
+test('restore write failure leaves previous records and preview available for retry', async () => {
+  const a=setup(), before=Object.fromEntries(a.map);
+  await a.run("previewBackup({size:100,text:async()=>JSON.stringify({format:'FuelLog',version:1,exportedAt:new Date().toISOString(),records:{fl_recent:[]}})})");
+  a.failWrites(true);
+  assert.equal(a.run('confirmRestore()'),false);
+  assert.match(a.element('data-status').textContent,/not changed/);
+  assert.equal(a.element('restore-button').disabled,false);
+  assert.deepEqual(Object.fromEntries(a.map),before);
+  a.failWrites(false);
+  assert.equal(a.run('confirmRestore()'),true);
+});
+test('startup completes pending recovery before exposing food data', () => {
+  const date=core.localDateKey(), key='fl_food_'+date;
+  const raw=JSON.stringify([{name:'Recovered',protein:1,calories:2}]);
+  const a=setup({initial:{[key]:'[]',[core.restoreJournalKey]:JSON.stringify({version:1,before:[{key,raw}]})}});
+  assert.equal(a.map.get(key),raw);
+  assert.equal(a.map.has(core.restoreJournalKey),false);
+  assert.match(a.element('food-list-card').innerHTML,/Recovered/);
 });

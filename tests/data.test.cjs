@@ -4,7 +4,7 @@ const { spawnSync } = require('node:child_process');
 const data = require('../fuel-data.js');
 const storage = initial => {
   const map = new Map(Object.entries(initial));
-  return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
+  return { get length(){return map.size}, key:i=>Array.from(map.keys())[i]??null, getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem:key=>map.delete(key), map };
 };
 test('local calendar date uses device timezone, not UTC or New York', () => {
   for (const [zone, expected] of [['America/New_York','2026-12-30'], ['Asia/Tokyo','2026-12-31'], ['Pacific/Honolulu','2026-12-30']]) {
@@ -217,4 +217,91 @@ test('chart calendar ranges are stable through DST and across time zones', () =>
     assert.equal(result.status,0);
     assert.equal(result.stdout.trim(),'2024-03-06,2024-03-07,2024-03-08,2024-03-09,2024-03-10,2024-03-11,2024-03-12');
   }
+});
+
+const backupDate = new Date('2026-12-31T12:00:00Z');
+const fixtureRecords = {
+  'fl_food_2024-02-29':[{name:'Legacy, "meal"\nline',protein:0,calories:null,qty:2},{id:'food-1',name:'Half serving',qty:0.5,protein:5,calories:50,perProtein:10,perCalories:100}],
+  'fl_food_2026-12-31':[],
+  fl_weight:[{date:'2026-12-31',weight:171.5}],
+  fl_goals:{protein:150,calories:2200,weight:170,goalHistory:[{date:'2026-12-31',protein:150,calories:2200,weight:170}]},
+  fl_recent:[{name:'Recent',protein:null,calories:0}],
+  fl_favorites:[{name:'Favorite',protein:0,calories:100}]
+};
+const serializeRecords = records=>Object.fromEntries(Object.entries(records).map(([k,v])=>[k,JSON.stringify(v)]));
+const backup = records=>({format:'FuelLog',version:1,exportedAt:backupDate.toISOString(),records});
+test('backup round trip preserves all known records, legacy dates, missing macros, favorites and goal history', () => {
+  const source=storage({...serializeRecords(fixtureRecords), unrelated:'do not export'});
+  const before=[...source.map];
+  const exported=data.createBackup(source,backupDate);
+  assert.deepEqual(exported,backup(fixtureRecords));
+  assert.deepEqual([...source.map],before);
+  assert.deepEqual(data.backupSummary(exported),{foodDays:1,foodEntries:2,weights:1,favorites:1,recents:1,goals:true});
+  const target=storage({'fl_food_2020-01-01':'[]',fl_recent:'[]',unrelated:'keep'});
+  data.restoreBackup(target,data.parseBackup(JSON.stringify(exported)));
+  assert.deepEqual(data.createBackup(target,backupDate),exported);
+  assert.equal(target.getItem('fl_food_2020-01-01'),null);
+  assert.equal(target.getItem('unrelated'),'keep');
+  assert.equal(target.getItem(data.restoreJournalKey),null);
+});
+test('malformed JSON, wrong versions, invalid dates and foreign/malformed records are refused before touching storage', () => {
+  const s=storage(serializeRecords(fixtureRecords)), before=[...s.map];
+  assert.throws(()=>data.parseBackup('{invalid'));
+  for(const invalid of [
+    {...backup({}),version:2}, {...backup({}),exportedAt:'bad'}, backup({'fl_food_2025-02-29':[]}),
+    backup({foreign:[]}),backup({fl_recent:[{name:10}]}),backup({fl_goals:{goalHistory:[{date:'bad'}]}}),
+    backup({fl_weight:[{date:'2024-01-01',weight:'100'}]}),backup({fl_food_2024_01_01:[]}),
+    backup({fl_favorites:{name:'bad'}}),backup({fl_food_2024_01_01:[]}),backup({'fl_food_2024-01-01':[{name:'bad',calories:'100'}]})
+  ]) {
+    assert.throws(()=>data.restoreBackup(s,invalid));
+    assert.deepEqual([...s.map],before);
+  }
+  const corrupt=storage({'fl_food_2026-12-31':'{broken'});
+  assert.throws(()=>data.createBackup(corrupt));
+  assert.equal(corrupt.getItem('fl_food_2026-12-31'),'{broken');
+});
+test('quota failure reserving recovery journal leaves existing records untouched', () => {
+  const s=storage({...serializeRecords(fixtureRecords),other:'keep'}), before=[...s.map];
+  const original=s.setItem; s.setItem=(key,value)=>{if(key===data.restoreJournalKey)throw Error('quota'); original(key,value)};
+  assert.throws(()=>data.restoreBackup(s,backup({fl_recent:[]})),/reserve recovery space/);
+  assert.deepEqual([...s.map],before);
+});
+test('failed mid-restore write rolls back exact original strings and preserves unrelated keys', () => {
+  const s=storage({'fl_food_2024-02-29':' [ {"name":"Original","calories":0} ] ',fl_recent:'[]',other:'keep'});
+  const before=Object.fromEntries(s.map), original=s.setItem;
+  let fail=true;s.setItem=(key,value)=>{if(key==='fl_weight'&&fail){fail=false;throw Error('quota')}original(key,value)};
+  assert.throws(()=>data.restoreBackup(s,backup(fixtureRecords)),/previous data was restored/);
+  assert.deepEqual(Object.fromEntries(s.map),before);
+  assert.equal(s.getItem(data.restoreJournalKey),null);
+});
+test('interrupted rollback retains journal and blocks reads/writes until recovery can finish', () => {
+  const s=storage({'fl_food_2024-02-29':' [ {"name":"Original","calories":0} ] ',other:'keep'});
+  const before=Object.fromEntries(s.map), original=s.setItem;
+  let unavailable=false;
+  s.setItem=(key,value)=>{if(key==='fl_weight')unavailable=true;if(unavailable)throw Error('storage unavailable');original(key,value)};
+  assert.throws(()=>data.restoreBackup(s,backup(fixtureRecords)),error=>error.recoveryPending===true);
+  assert.ok(s.getItem(data.restoreJournalKey));
+  assert.throws(()=>data.read(s,'fl_food_2024-02-29',[]),/unfinished restore/);
+  assert.throws(()=>data.write(s,'fl_recent',[]),/unfinished restore/);
+  s.setItem=original;
+  assert.equal(data.recoverRestore(s),true);
+  assert.deepEqual(Object.fromEntries(s.map),before);
+  assert.equal(data.recoverRestore(s),false);
+});
+test('recovery refuses invalid journal keys without touching unrelated records', () => {
+  const s=storage({other:'keep',[data.restoreJournalKey]:JSON.stringify({version:1,before:[{key:'other',raw:null}]})});
+  assert.throws(()=>data.recoverRestore(s),/invalid/);
+  assert.equal(s.getItem('other'),'keep');
+  assert.ok(s.getItem(data.restoreJournalKey));
+});
+test('CSV uses explicit dates and units, preserves zeros/blanks and escapes spreadsheet formulas and quoted text', () => {
+  const extra=['=1+1','  +SUM(1)','\t@foo','-test','=HYPERLINK("x")','line\n"quote",comma'];
+  const records={...fixtureRecords,'fl_food_2025-01-02':extra.map(name=>({name,protein:null,calories:0}))};
+  const csv=data.foodCSV(backup(records));
+  assert.match(csv,/^"date","entry_id","food","servings","protein_total_g","calories_total_kcal"/);
+  assert.ok(csv.includes('"Legacy, ""meal""\nline","2","0","","",""'));
+  assert.ok(csv.includes('"Half serving","0.5","5","50","10","100"'));
+  for (const name of extra.slice(0,5)) assert.ok(csv.includes('"\''+name.replace(/"/g,'""')+'"'),name);
+  assert.ok(csv.includes('"line\n""quote"",comma"'));
+  assert.equal(data.weightCSV(backup(records)),'"date","weight_lb"\r\n"2026-12-31","171.5"\r\n');
 });
