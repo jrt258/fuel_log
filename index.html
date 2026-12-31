@@ -515,7 +515,9 @@
   .date-arrow { width: 44px; flex: 0 0 44px; display: grid; place-items: center; }
   .date-arrow svg { width: 20px; height: 20px; }
   .date-arrow:disabled { opacity: .38; cursor: default; }
-  .date-today { padding: 0 12px; margin: 0 0 12px; }
+  .date-today { padding: 0 12px; margin: 0; flex-shrink: 0; }
+  .logging-date-context { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; margin: 0 0 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .logging-date-context span { font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
   .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
   .metric-card { padding: 15px 13px; min-width: 0; }
   .metric-label { font-size: 12px; color: var(--text2); text-transform: none; letter-spacing: 0; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
@@ -593,7 +595,23 @@
   .quantity-input { text-align: center; min-width: 0; border: 0 !important; background: transparent !important; font-family: 'DM Mono', monospace !important; }
   .portion-preview { background: var(--surface2); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--text2); line-height: 1.5; }
   .form-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
-  .form-title button { min-height: 44px; }
+  .form-title button { min-height: 44px; flex-shrink: 0; }
+  .form-context { color: var(--text2); font-size: 13px; line-height: 1.4; }
+  .food-suggestions { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+  .food-suggestions-label { font-size: 12px; padding: 8px 10px 3px; color: var(--text2); }
+  .food-suggestion { width: 100%; border: 0; border-top: 1px solid var(--border); padding: 8px 10px; min-height: 48px; display: block; text-align: left; font: inherit; color: var(--text); background: transparent; cursor: pointer; overflow-wrap: anywhere; }
+  .food-suggestion:active { background: var(--surface2); }
+  .food-suggestion span { display: block; }
+  .food-suggestion small { display: block; font-size: 12px; color: var(--text2); margin-top: 2px; }
+  #food-template-status, #weight-status { font-size: 13px; color: var(--green-text); margin: 8px 0; }
+  #edit-favorite-template { width: 100%; min-height: 44px; }
+  .weight-item { gap: 8px; flex-wrap: wrap; }
+  .weight-entry-info { flex: 1; min-width: 0; }
+  .weight-entry-info span { display: block; }
+  .weight-entry-actions { display: flex; gap: 5px; }
+  .weight-entry-actions .btn-ghost { min-height: 44px; font-size: 12px; }
+  .weight-entry-actions .btn-ghost:last-child { color: var(--red-text); }
+  #show-more-weight { width: 100%; min-height: 44px; margin-top: 8px; }
   .favorite-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; }
   .favorite-check input { width: 20px; height: 20px; accent-color: var(--green); }
   .undo-bar { position: fixed; z-index: 98; bottom: calc(var(--safe-bottom) + 72px); left: 50%; transform: translateX(-50%); width: calc(100% - 24px); max-width: 456px; display: flex; align-items: center; gap: 5px; padding: 4px 8px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 13px; box-shadow: 0 4px 20px rgba(0,0,0,.15); }
@@ -694,21 +712,29 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
   </div>
-  <button class="date-today" id="return-today" type="button" onclick="selectLogDate(todayKey())" hidden>Back to today</button>
   <p class="field-error" id="date-error" role="alert" hidden></p>
   <div class="metrics-grid" id="metrics-grid" aria-live="polite"></div>
+  <div class="logging-date-context" id="logging-date-context" hidden>
+    <span id="logging-date-label"></span>
+    <button class="date-today" id="return-today" type="button" onclick="selectLogDate(todayKey())" hidden>Back to today</button>
+  </div>
   <button class="btn-add primary-log" type="button" id="toggle-food" aria-controls="food-form-card" aria-expanded="false" onclick="toggleFoodForm()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
     <span id="toggle-food-label">Log New Food</span>
   </button>
   <div class="card" id="food-form-card" hidden>
-    <div class="log-form">
+    <div class="log-form" id="food-log-form">
       <div class="form-title"><span id="food-form-title">New food</span><button type="button" class="btn-ghost" onclick="cancelFoodForm()">Cancel</button></div>
+      <p class="form-context" id="food-form-context"></p>
       <div class="field">
         <label class="field-label" for="food-name">Food</label>
-        <input type="text" id="food-name" placeholder="e.g. Chicken breast" autocomplete="off" />
+        <input type="text" id="food-name" placeholder="e.g. Chicken breast" autocomplete="off" aria-controls="food-suggestions" />
+        <div class="food-suggestions" id="food-suggestions" hidden>
+          <p class="food-suggestions-label">Matches from your foods</p>
+          <div id="food-suggestions-list"></div>
+        </div>
       </div>
-      <div class="form-row">
+      <div class="form-row" id="food-nutrition-fields">
         <div class="field">
           <label class="field-label" for="food-protein">Protein / serving (g)</label>
           <input type="number" id="food-protein" placeholder="Unknown" min="0" step="any" inputmode="decimal" />
@@ -718,7 +744,7 @@
           <input type="number" id="food-calories" placeholder="Unknown" min="0" step="any" inputmode="decimal" />
         </div>
       </div>
-      <div class="field">
+      <div class="field" id="food-portion-field">
         <label class="field-label" for="qty-input">Servings</label>
         <div class="qty-counter">
           <button class="qty-btn" type="button" onclick="changeQty(-0.5)" aria-label="Decrease quantity">−</button>
@@ -727,12 +753,14 @@
         </div>
       </div>
       <div class="portion-preview" id="portion-preview" aria-live="polite">Enter nutrition values to preview the total.</div>
-      <label class="favorite-check"><input id="save-favorite" type="checkbox" /> Save as favorite</label>
+      <label class="favorite-check" id="save-favorite-field"><input id="save-favorite" type="checkbox" /> Save as favorite</label>
       <button class="btn-add" id="submit-food" type="button" onclick="addFood()">Add to log</button>
+      <button class="btn-ghost" id="edit-favorite-template" type="button" onclick="beginFavoriteEdit()" hidden>Edit saved favorite</button>
     </div>
   </div>
 
   <div id="food-error" class="field-error" role="alert" hidden></div>
+  <p id="food-template-status" role="status" hidden></p>
   <div id="quick-foods">
     <div class="quick-panel" id="favorites-panel" hidden>
       <div class="quick-heading">Favorites <small>Tap + to log 1 serving</small></div>
@@ -823,8 +851,8 @@
   <details id="weight-management" class="card weight-management">
     <summary>Weight log &amp; history</summary>
     <div class="card weight-summary" id="weight-summary"></div>
-  <div class="section-heading">Log weight</div>
-  <div class="card">
+  <div class="section-heading" id="weight-form-title">Log weight</div>
+  <div class="card" id="weight-form-card">
     <div class="log-form">
       <div class="field">
         <label class="field-label" for="weight-date">Date</label>
@@ -835,14 +863,16 @@
         <input type="number" id="weight-input" placeholder="e.g. 175.5" step="0.1" inputmode="decimal" />
       </div>
       <div class="field-error" id="weight-error" role="alert" hidden></div>
-      <button class="btn-add" onclick="addWeight()">Log weight</button>
+      <button class="btn-add" id="weight-submit" type="button" onclick="addWeight()">Log weight</button>
+      <button class="btn-ghost" id="weight-cancel" type="button" onclick="cancelWeightEdit()" hidden>Cancel edit</button>
     </div>
   </div>
-
+  <p id="weight-status" role="status" hidden></p>
   <div class="section-heading">History</div>
   <div class="card" id="weight-list-card">
     <div class="weight-item"><div class="empty-state">No entries yet</div></div>
   </div>
+  <button class="btn-ghost" id="show-more-weight" type="button" onclick="showMoreWeights()" hidden>Show more weigh-ins</button>
   </details>
 </div>
 
@@ -1018,7 +1048,7 @@ function toggleFavorite(kind, index) {
   const item = quickLists[kind]?.[index];
   if (!item) return;
   const enabled = !getFavorites().some(f => FuelData.templateKey(f) === FuelData.templateKey(item));
-  fieldError('food');
+  fieldError('food'); setFoodTemplateStatus('');
   setFavorite(item, enabled);
 }
 function renderQuickFoods() {
@@ -1072,6 +1102,7 @@ function selectLogDate(chosen) {
     return false;
   }
   error.hidden = true;
+  const changed = chosen !== activeLogDate;
   activeLogDate = chosen;
   foodDateInput.value = chosen;
   foodLog = getFoodLog();
@@ -1079,6 +1110,7 @@ function selectLogDate(chosen) {
   updateLogDateBadge();
   renderFoodList();
   renderMetrics();
+  if (changed) renderQuickFoods();
   return true;
 }
 function stepLogDate(delta) {
@@ -1093,14 +1125,29 @@ function updateLogDateBadge() {
     new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(date);
   document.getElementById('next-day').disabled = activeLogDate >= todayKey();
   document.getElementById('return-today').hidden = today;
+  document.getElementById('logging-date-context').hidden = today;
+  updateFoodFormContext();
   document.getElementById('log-date-badge').textContent = foodLog.length + (foodLog.length === 1 ? ' item' : ' items');
+}
+function fullLogDate(date) {
+  return new Intl.DateTimeFormat('en-US', { month:'short', day:'numeric', year:'numeric', timeZone:'UTC' }).format(FuelData.calendarDate(date));
+}
+function updateFoodFormContext() {
+  const date = editing?.date ?? activeLogDate;
+  formElement('food-form-context').textContent = favoriteEdit ? 'Update the saved food only. No food will be logged.' :
+    (editing ? 'Editing ' : 'Adding to ') + (isToday(date) ? 'today' : fullLogDate(date));
+  formElement('logging-date-label').textContent = isToday(activeLogDate) ? '' :
+    (favoriteEdit ? 'Viewing ' : 'Logging to ') + fullLogDate(activeLogDate);
 }
 function setFoodForm(open, focus = false) {
   document.getElementById('food-form-card').hidden = !open;
   document.getElementById('toggle-food').setAttribute('aria-expanded', String(open));
-  document.getElementById('toggle-food-label').textContent = open ? 'Hide food form' : editing ? 'Resume edit' : 'Log New Food';
+  document.getElementById('toggle-food-label').textContent = open ? 'Hide food form' : favoriteEdit ? 'Resume favorite edit' : editing ? 'Resume edit' : adjustedTemplate ? 'Resume adjustment' : 'Log New Food';
   document.getElementById('quick-foods').hidden = open;
-  if (focus) document.getElementById(open ? 'food-name' : 'toggle-food').focus();
+  if (open) setFoodTemplateStatus('');
+  updateFoodFormMode();
+  renderFoodSuggestions();
+  if (focus) document.getElementById(open ? (adjustedTemplate && !favoriteEdit ? 'qty-input' : 'food-name') : 'toggle-food').focus();
 }
 function toggleFoodForm() {
   setFoodForm(document.getElementById('food-form-card').hidden, true);
@@ -1147,7 +1194,7 @@ function renderMetrics() {
     renderMetric('Calories', 'kcal', 'blue', t.knownCalories, t.missingCalories, t.count, targets?.calories, 0, targets !== null) +
     renderMetric('Protein', 'g', 'green', t.knownProtein, t.missingProtein, t.count, targets?.protein, 1, targets !== null) +
     (t.missingProtein || t.missingCalories ? '<p class="metric-note">Some nutrition values are unknown; totals marked + are partial.</p>' : '');
-  const last = weightLog.length ? weightLog[weightLog.length - 1] : null;
+  const last = weightLog.reduce((latest, w) => !latest || latest.date <= w.date ? w : latest, null);
   document.getElementById('weight-summary').innerHTML = `
     <div class="metric-label"><span class="metric-dot" style="background:var(--amber)"></span>Latest weight</div>
     <div class="metric-value">${last ? last.weight.toFixed(1) : '—'}<span class="metric-unit">lb</span></div>
@@ -1156,6 +1203,9 @@ function renderMetrics() {
 
 // ── Food log, portions, editing and undo ──────────────────────────────────────
 let editing = null;
+let adjustedTemplate = null;
+let favoriteEdit = null;
+let foodSuggestions = [];
 let undoAction = null;
 let openFoodMenuIndex = null;
 function closeFoodMenu(restoreFocus = false) {
@@ -1239,38 +1289,154 @@ function updatePortionPreview() {
       ' · ' + (v.totalProtein == null ? 'Protein unknown' : formatAmount(v.totalProtein, 1) + ' g protein');
   } catch { preview.textContent = 'Enter nutrition values and a serving amount to preview the total.'; }
 }
+function setFoodTemplateStatus(message) {
+  const el = formElement('food-template-status');
+  el.textContent = message; el.hidden = !message;
+}
+function updateFoodFormMode() {
+  const editingFavorite = favoriteEdit !== null;
+  const portion = formElement('food-portion-field'), nutrition = formElement('food-nutrition-fields');
+  portion.hidden = editingFavorite;
+  // Keep the usual name → nutrition → serving order for new and edited entries.
+  // In adjustment mode, move the same serving field ahead of nutrition in the
+  // DOM as well as visually, so the focus order follows the layout.
+  const form = formElement('food-log-form');
+  if (adjustedTemplate && !editingFavorite) {
+    if (portion.nextElementSibling !== nutrition) form.insertBefore(portion,nutrition);
+  } else if (nutrition.nextElementSibling !== portion) form.insertBefore(nutrition,portion);
+  formElement('portion-preview').hidden = editingFavorite;
+  formElement('save-favorite-field').hidden = editingFavorite;
+  formElement('edit-favorite-template').hidden = editingFavorite || adjustedTemplate?.kind !== 'favorite';
+  updateFoodFormContext();
+}
 function clearFoodDraft() {
   editing = null;
+  adjustedTemplate = null;
+  favoriteEdit = null;
   for (const id of ['food-name', 'food-protein', 'food-calories']) formElement(id).value = '';
   formElement('save-favorite').checked = false;
   resetQty();
   formElement('food-form-title').textContent = 'New food';
   formElement('submit-food').textContent = 'Add to log';
+  updateFoodFormMode();
   updatePortionPreview();
+  clearFoodSuggestions();
 }
 function cancelFoodForm() {
   clearFoodDraft(); fieldError('food'); formElement('date-error').hidden = true;
   setFoodForm(false, true);
 }
 function hasDraft() {
-  return editing || formElement('save-favorite').checked || ['food-name', 'food-protein', 'food-calories'].some(id => String(formElement(id).value).trim() !== '') || qtyValue() !== 1;
+  return editing || favoriteEdit || formElement('save-favorite').checked || ['food-name', 'food-protein', 'food-calories'].some(id => String(formElement(id).value).trim() !== '') || qtyValue() !== 1;
 }
 function canReplaceDraft() {
   return !hasDraft() || window.confirm('Replace the unsaved food form?');
 }
-function prepareTemplate(template) {
-  if (!canReplaceDraft()) return;
-  clearFoodDraft();
+function fillTemplate(template) {
   formElement('food-name').value = template.name;
   formElement('food-protein').value = template.protein ?? '';
   formElement('food-calories').value = template.calories ?? '';
+}
+function applyTemplate(template, kind = 'recent') {
+  clearFoodDraft();
+  fieldError('food');
+  adjustedTemplate = { kind, template: {...template} };
+  fillTemplate(template);
+  formElement('food-form-title').textContent = 'Adjust serving';
   setFoodForm(true);
   updatePortionPreview();
   formElement('qty-input').focus();
 }
+function prepareTemplate(template, kind = 'recent') {
+  if (validTemplate(template) && canReplaceDraft()) applyTemplate(template, kind);
+}
 function prepareQuick(kind, index) {
   const item = quickLists[kind]?.[index];
-  if (item) prepareTemplate(item);
+  if (item) prepareTemplate(item, kind);
+}
+function clearFoodSuggestions() {
+  foodSuggestions = [];
+  formElement('food-suggestions').hidden = true;
+  formElement('food-suggestions-list').innerHTML = '';
+}
+function renderFoodSuggestions() {
+  clearFoodSuggestions();
+  if (formElement('food-form-card').hidden || editing || adjustedTemplate || favoriteEdit) return;
+  const query = String(formElement('food-name').value).trim().toLowerCase();
+  if (!query) return;
+  const seen = new Set();
+  const matches = [];
+  for (const [kind, items] of [['favorite',getFavorites()],['recent',getRecentFoods()]]) {
+    for (const template of items) {
+      if (!validTemplate(template)) continue;
+      const name = template.name.trim().toLowerCase(), key = FuelData.templateKey(template);
+      if (!name.includes(query) || seen.has(key)) continue;
+      seen.add(key);
+      matches.push({ kind, template, startsWith: name.startsWith(query) });
+    }
+  }
+  // Prefix matches first, then favorites before recents within each match class.
+  foodSuggestions = matches.sort((a,b) => Number(b.startsWith) - Number(a.startsWith)).slice(0,5);
+  const panel = formElement('food-suggestions');
+  panel.hidden = !foodSuggestions.length;
+  formElement('food-suggestions-list').innerHTML = foodSuggestions.map(({kind,template},i) =>
+    `<button class="food-suggestion" type="button" onclick="chooseFoodSuggestion(${i})"><span>${escapeHTML(template.name)}</span><small>${macroText(template)} · ${kind === 'favorite' ? 'Favorite' : 'Recent'}</small></button>`).join('');
+}
+function chooseFoodSuggestion(index) {
+  const match = foodSuggestions[index];
+  if (!match || editing || adjustedTemplate || favoriteEdit || formElement('food-form-card').hidden) return;
+  const nutritionDraft = ['food-protein','food-calories'].some(id => String(formElement(id).value).trim() !== '') || qtyValue() !== 1 || formElement('save-favorite').checked;
+  if (nutritionDraft && !window.confirm('Replace the entered nutrition and serving amount with this saved food?')) return;
+  applyTemplate(match.template, match.kind);
+}
+function beginFavoriteEdit() {
+  if (favoriteEdit || adjustedTemplate?.kind !== 'favorite') return;
+  const template = adjustedTemplate.template;
+  const current = getFavorites();
+  const key = FuelData.templateKey(template);
+  if (!current.some(f => FuelData.templateKey(f) === key && JSON.stringify(f) === JSON.stringify(template))) {
+    fieldError('food', 'This favorite changed elsewhere. Cancel and reopen it.'); return;
+  }
+  const changed = String(formElement('food-name').value) !== template.name ||
+    String(formElement('food-protein').value) !== String(template.protein ?? '') ||
+    String(formElement('food-calories').value) !== String(template.calories ?? '') ||
+    qtyValue() !== 1 || formElement('save-favorite').checked;
+  if (changed && !window.confirm('Discard this serving adjustment and edit the saved favorite instead?')) return;
+  clearFoodDraft();
+  fieldError('food');
+  favoriteEdit = { before: {...template} };
+  fillTemplate(template);
+  formElement('food-form-title').textContent = 'Edit favorite';
+  formElement('submit-food').textContent = 'Save favorite';
+  setFoodForm(true);
+  formElement('food-name').focus();
+}
+function saveFavoriteEdit() {
+  if (!favoriteEdit) return false;
+  const name = String(formElement('food-name').value).trim();
+  if (!name) { fieldError('food','Enter a food name.'); return false; }
+  const p = formElement('food-protein'), c = formElement('food-calories');
+  let values;
+  try {
+    if (p.validity.badInput || c.validity.badInput) throw new Error();
+    values = FuelData.foodValues(p.value,c.value,1);
+  } catch { fieldError('food','Enter valid nonnegative calories or protein (or both).'); return false; }
+  const before = favoriteEdit.before;
+  const favorites = getFavorites();
+  const index = favorites.findIndex(f => FuelData.templateKey(f) === FuelData.templateKey(before) && JSON.stringify(f) === JSON.stringify(before));
+  if (index < 0) { fieldError('food','This favorite changed elsewhere. Cancel and reopen it.'); return false; }
+  const after = {...before,name,protein:values.protein,calories:values.calories};
+  if (favorites.some((f,i) => i !== index && FuelData.templateKey(f) === FuelData.templateKey(after))) {
+    fieldError('food','That favorite already exists. Choose different values or cancel.'); return false;
+  }
+  const next = favorites.slice();
+  next[index] = after;
+  if (!save('fl_favorites',next)) { fieldError('food','Favorite changes were not saved. Try again.'); return false; }
+  clearFoodDraft();
+  setFoodForm(false,true);
+  renderQuickFoods();
+  setFoodTemplateStatus('Favorite updated. No food was logged.');
+  return true;
 }
 function editFood(id) {
   const f = getFoodLog().find(f => f.id === id);
@@ -1301,25 +1467,29 @@ function dismissUndo() {
   formElement('food-undo').hidden = true;
   document.body.classList?.remove('has-undo');
 }
-function refreshFoodUI() {
+function refreshFoodUI(refreshQuick = true) {
   foodLog = getFoodLog();
-  renderFoodList(); renderMetrics(); renderQuickFoods();
+  renderFoodList(); renderMetrics();
+  if (refreshQuick) renderQuickFoods();
 }
-function commitAdded(date, entry, template) {
+function commitAdded(date, entry, template, preserveQuickOrder = false) {
   if (!FuelData.validLogDate(date, todayKey())) { fieldError('food', 'Choose a valid date, today or earlier.'); return false; }
   const next = [...getFoodLog(date), entry];
   if (!save('fl_food_' + date, next)) { fieldError('food', 'Food was not saved. Your input is still here; try again.'); return false; }
   if (!saveRecentFood(template)) fieldError('food', 'Food saved, but recent foods could not be updated.');
-  refreshFoodUI();
-  showNotice('Added ' + entry.name + ' · ' + (date === todayKey() ? 'Today' : fmtFull(date)), { type:'add', date, after:entry });
+  // Quick-add still updates saved recency, but leaves the visible strip untouched
+  // until explicit navigation or another template operation refreshes it.
+  refreshFoodUI(!preserveQuickOrder);
+  showNotice('Added ' + entry.name + ' · ' + (date === todayKey() ? 'Today' : fullLogDate(date)), { type:'add', date, after:entry });
   return true;
 }
 function quickAdd(kind, index) {
-  refreshToday(); fieldError('food');
+  // Capture the template under the user's finger before any date refresh.
   const item = quickLists[kind]?.[index];
   if (!item || !validTemplate(item)) return;
+  refreshToday(); fieldError('food'); setFoodTemplateStatus('');
   const v = FuelData.foodValues(item.protein ?? '', item.calories ?? '', 1);
-  commitAdded(activeLogDate, FuelData.makeFoodEntry(item.name, v, 1, newFoodId()), item);
+  commitAdded(activeLogDate, FuelData.makeFoodEntry(item.name, v, 1, newFoodId()), item, true);
 }
 function repeatFood(id) {
   const sourceDate = activeLogDate;
@@ -1333,8 +1503,9 @@ function repeatFood(id) {
 }
 function addFood() {
   refreshToday(); fieldError('food');
+  if (favoriteEdit) return saveFavoriteEdit();
   const name = formElement('food-name').value.trim();
-  const date = editing ? editing.date : foodDateInput.value;
+  const date = editing ? editing.date : activeLogDate;
   if (!name) { fieldError('food', 'Enter a food name.'); formElement('food-name').focus(); return; }
   if (!FuelData.validLogDate(date, todayKey())) { fieldError('food', 'Choose a valid date, today or earlier.'); return; }
   let values;
@@ -1390,8 +1561,9 @@ function undoFood() {
     else fresh[index] = action.before;
   }
   if (!save('fl_food_' + action.date, fresh)) { fieldError('food', 'Undo could not be saved. Try again.'); return; }
-  dismissUndo(); fieldError('food'); refreshFoodUI();
+  dismissUndo(); fieldError('food'); refreshFoodUI(false);
 }
+formElement('food-name').addEventListener('input', renderFoodSuggestions);
 for (const id of ['food-protein', 'food-calories', 'qty-input']) {
   formElement(id).addEventListener('input', updatePortionPreview);
 }
@@ -1636,31 +1808,124 @@ function renderTrends() {
 }
 
 // ── Weight history ──────────────────────────────────────────────────────────
+let weightEditing = null;
+let weightHistoryLimit = 20;
+function weightStatus(message) {
+  const el = formElement('weight-status');
+  el.textContent = message; el.hidden = !message;
+}
 function renderWeightList() {
-  const el = document.getElementById('weight-list-card');
+  const el = formElement('weight-list-card'), more = formElement('show-more-weight');
+  more.hidden = weightLog.length <= weightHistoryLimit;
   if (!weightLog.length) { el.innerHTML = '<div class="weight-item"><div class="empty-state">No entries yet</div></div>'; return; }
-  el.innerHTML = [...weightLog].reverse().slice(0, 20).map(w => `
+  // Keep source indices so legacy duplicate dates are corrected individually.
+  const ordered = weightLog.map((w,index) => ({w,index})).sort((a,b) => b.w.date.localeCompare(a.w.date) || b.index-a.index);
+  el.innerHTML = ordered.slice(0, weightHistoryLimit).map(({w,index}) => `
     <div class="weight-item">
-      <span class="weight-val">${w.weight.toFixed(1)} lbs</span>
-      <span class="weight-date">${fmtFull(w.date)}</span>
+      <div class="weight-entry-info">
+        <span class="weight-val">${w.weight.toFixed(1)} lbs</span>
+        <span class="weight-date">${fullLogDate(w.date)}</span>
+      </div>
+      <div class="weight-entry-actions">
+        <button type="button" class="btn-ghost" onclick="editWeight(${index})" aria-label="Edit ${w.weight.toFixed(1)} pounds on ${escapeHTML(fullLogDate(w.date))}">Edit</button>
+        <button type="button" class="btn-ghost" onclick="removeWeight(${index})" aria-label="Remove ${w.weight.toFixed(1)} pounds on ${escapeHTML(fullLogDate(w.date))}">Remove</button>
+      </div>
     </div>`).join('');
 }
-
+function showMoreWeights() {
+  weightHistoryLimit += 20;
+  renderWeightList();
+}
+function clearWeightDraft(resetDate = true) {
+  weightEditing = null;
+  formElement('weight-input').value = '';
+  weightDateInput.disabled = false;
+  if (resetDate) weightDateInput.value = todayKey();
+  formElement('weight-form-title').textContent = 'Log weight';
+  formElement('weight-submit').textContent = 'Log weight';
+  formElement('weight-cancel').hidden = true;
+}
+function cancelWeightEdit() {
+  clearWeightDraft();
+  fieldError('weight');
+  weightStatus('');
+}
+function weightError(message) {
+  fieldError('weight',message);
+  formElement('weight-form-card').scrollIntoView?.({block:'nearest'});
+}
+function matchingWeight(fresh, index, before) {
+  return Number.isInteger(index) && index >= 0 && !!before && !!fresh[index] &&
+    JSON.stringify(fresh[index]) === JSON.stringify(before);
+}
+function editWeight(index) {
+  fieldError('weight'); weightStatus('');
+  const before = weightLog[index], fresh = load('fl_weight', []);
+  if (!matchingWeight(fresh,index,before)) { weightError('This weigh-in changed elsewhere. Reopen Trends and try again.'); return false; }
+  if (weightEditing?.index === index && matchingWeight(fresh,index,weightEditing.before)) {
+    formElement('weight-form-card').scrollIntoView?.({block:'nearest'});
+    formElement('weight-input').focus();
+    return true;
+  }
+  if ((weightEditing || String(formElement('weight-input').value).trim()) && !window.confirm('Replace the unsaved weight form?')) return false;
+  weightEditing = {index,before:{...before}};
+  weightDateInput.value = before.date;
+  weightDateInput.disabled = true;
+  formElement('weight-input').value = before.weight;
+  formElement('weight-form-title').textContent = 'Edit weight · ' + fullLogDate(before.date);
+  formElement('weight-submit').textContent = 'Save changes';
+  formElement('weight-cancel').hidden = false;
+  formElement('weight-form-card').scrollIntoView?.({block:'start'});
+  formElement('weight-input').focus();
+  return true;
+}
+function applyWeightChange(next, message, resetDate) {
+  if (!save('fl_weight',next)) { weightError('Weight change was not saved. Try again.'); return false; }
+  weightLog = next;
+  clearWeightDraft(resetDate);
+  weightStatus(message);
+  renderWeightList(); renderMetrics(); renderVisibleCharts();
+  return true;
+}
 function addWeight() {
   refreshToday();
-  fieldError('weight');
+  fieldError('weight'); weightStatus('');
   let val;
-  try { val = FuelData.numberInput(document.getElementById('weight-input').value, { min: 50, max: 700 }); }
-  catch { fieldError('weight', 'Enter a valid weight between 50 and 700 lbs.'); return; }
-  const date = weightDateInput.value;
-  if (!FuelData.validLogDate(date, todayKey())) { fieldError('weight', 'Choose a valid date, today or earlier.'); return; }
-  const next = load('fl_weight', []).filter(w => w.date !== date);
-  next.push({ date, weight: val });
-  next.sort((a, b) => a.date.localeCompare(b.date));
-  if (!save('fl_weight', next)) { fieldError('weight', 'Weight was not saved. Try again.'); return; }
-  weightLog = next;
-  document.getElementById('weight-input').value = '';
-  renderWeightList(); renderMetrics(); renderVisibleCharts();
+  try {
+    if (formElement('weight-input').validity.badInput) throw new Error();
+    val = FuelData.numberInput(formElement('weight-input').value, { min: 50, max: 700 });
+  } catch { fieldError('weight', 'Enter a valid weight between 50 and 700 lbs.'); return false; }
+  const date = weightEditing?.before.date ?? weightDateInput.value;
+  if (!FuelData.validLogDate(date, todayKey())) { fieldError('weight', 'Choose a valid date, today or earlier.'); return false; }
+  const fresh = load('fl_weight', []);
+  if (weightEditing) {
+    const {index,before} = weightEditing;
+    if (!matchingWeight(fresh,index,before)) { weightError('This weigh-in changed elsewhere. Cancel and reopen it.'); return false; }
+    const next = fresh.slice();
+    next[index] = {...before,weight:val};
+    return applyWeightChange(next,'Weight updated · ' + fullLogDate(date),true);
+  }
+  const matches = fresh.map((w,index)=>({w,index})).filter(x=>x.w.date === date);
+  // New logs may replace one explicitly confirmed measurement, but must never
+  // silently discard multiple legacy weigh-ins on the same date.
+  if (matches.length > 1) { weightError('Multiple weigh-ins exist on this date. Edit or remove them individually in History.'); return false; }
+  if (matches.length && !window.confirm('Replace the weight recorded on ' + fullLogDate(date) + '?')) return false;
+  const next = fresh.slice();
+  if (matches.length) next[matches[0].index] = {...matches[0].w,weight:val};
+  else next.push({date,weight:val});
+  next.sort((a,b)=>a.date.localeCompare(b.date));
+  return applyWeightChange(next,'Weight saved · ' + fullLogDate(date),false);
+}
+function removeWeight(index) {
+  fieldError('weight'); weightStatus('');
+  const before = weightLog[index], fresh = load('fl_weight',[]);
+  if (!matchingWeight(fresh,index,before)) { weightError('This weigh-in changed elsewhere. Reopen Trends and try again.'); return false; }
+  const hasWeightDraft = !!weightEditing || String(formElement('weight-input').value).trim() !== '';
+  if (!window.confirm('Remove the ' + before.weight.toFixed(1) + ' lb weigh-in on ' + fullLogDate(before.date) + '?' +
+    (hasWeightDraft ? ' The unsaved weight form will also be discarded.' : ''))) return false;
+  const next = fresh.slice();
+  next.splice(index,1);
+  return applyWeightChange(next,'Weigh-in removed · ' + fullLogDate(before.date),!!weightEditing);
 }
 
 // ── Goals ─────────────────────────────────────────────────────────────────────
@@ -1702,6 +1967,7 @@ function renderVisibleCharts() {
 function switchSection(name, btn) {
   if (restoreBlocked) return;
   if (!['log', 'trends', 'goals'].includes(name)) return;
+  const returningToLog = name === 'log' && currentSection !== 'log';
   if (currentSection === 'trends' && name !== 'trends') destroyTrendCharts();
   currentSection = name;
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
@@ -1714,6 +1980,7 @@ function switchSection(name, btn) {
   btn.setAttribute('aria-current', 'page');
   document.body.classList?.toggle('has-undo', name === 'log' && !formElement('food-undo').hidden);
   refreshToday();
+  if (returningToLog) renderQuickFoods();
   if (name === 'goals') loadGoalsForm();
   if (name === 'trends') { weightLog = load('fl_weight', []); renderWeightList(); renderMetrics(); renderVisibleCharts(); }
   window.scrollTo(0, 0);
@@ -1795,7 +2062,8 @@ function refreshAfterRestore() {
   foodDateInput.value = today; foodDateInput.max = today;
   weightDateInput.value = today; weightDateInput.max = today;
   document.getElementById('weight-input').value = '';
-  clearFoodDraft(); dismissUndo(); setFoodForm(false);
+  clearFoodDraft(); dismissUndo(); setFoodForm(false); setFoodTemplateStatus('');
+  clearWeightDraft(); weightHistoryLimit = 20; weightStatus('');
   for (const section of ['food','weight','goal']) fieldError(section);
   document.getElementById('date-error').hidden = true;
   document.getElementById('saved-msg').classList.remove('show');
@@ -1860,11 +2128,11 @@ weightDateInput.max = todayKey();
 function refreshToday() {
   const today = todayKey();
   if (today === lastToday) return;
-  if (activeLogDate === lastToday && !editing) {
+  if (activeLogDate === lastToday && !hasDraft()) {
     activeLogDate = today;
     foodDateInput.value = today;
   }
-  if (weightDateInput.value === lastToday) weightDateInput.value = today;
+  if (weightDateInput.value === lastToday && !weightEditing && !String(formElement('weight-input').value).trim()) weightDateInput.value = today;
   lastToday = today;
   foodDateInput.max = today;
   weightDateInput.max = today;

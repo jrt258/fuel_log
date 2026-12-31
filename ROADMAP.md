@@ -16,11 +16,11 @@ This roadmap records the agreed six-branch plan and the follow-up polish work. E
 | 4 | `feature/chart-data` | Merged | [PR #5](https://github.com/jrt258/fuel_log/pull/5) |
 | 5 | `feature/trends-screen` | Merged | [PR #6](https://github.com/jrt258/fuel_log/pull/6) |
 | 6 | `feature/ios-polish` | Merged | [PR #7](https://github.com/jrt258/fuel_log/pull/7) |
-| 7 | `fix/mobile-polish` | Implemented; awaiting owner review/merge | [PR #8](https://github.com/jrt258/fuel_log/pull/8) |
-| 8 | `feature/logging-refinements` | Planned; not started | — |
+| 7 | `fix/mobile-polish` | Merged | [PR #8](https://github.com/jrt258/fuel_log/pull/8) |
+| 8 | `feature/logging-refinements` | Implemented; awaiting owner review/merge | PR pending |
 | 9 | `feature/offline-reliability` | Planned; not started | — |
 
-**Next checkpoint:** Review and merge Phase 7, then authorize Phase 8 separately. The original six phases are merged. Final manual iPhone checks remain necessary.
+**Next checkpoint:** Review and merge Phase 8, then authorize Phase 9 separately. The original six phases and follow-up mobile polish are merged. Final manual iPhone checks remain necessary.
 
 Phase 1 verification: 12 automated Node tests passed (pure data functions and inline app logic with DOM/storage/Chart.js test doubles). Real browser and iPhone checks remain pending; the local Chromium executable could not launch. Existing legacy records are read without rewriting; stable IDs are persisted when a day is successfully modified. Legacy numeric zeros remain intact because their original intent cannot be recovered.
 
@@ -140,12 +140,19 @@ Branch: `fix/mobile-polish`
 
 **Acceptance:** On iPhone, recent/favorite card action positions are aligned for short and long food names; menu toggle does not move when opening; only one menu is open; Close dismisses the notice; logging and undo continue working. Previously recorded dates use their effective targets, unknown historic targets are not fabricated, and legacy data is unchanged.
 
-## Phase 8 — Logging refinements (planned)
+## Phase 8 — Logging refinements
 
 Branch: `feature/logging-refinements`
 
-- Keep quick-add card order stable during repeated logging; make the active historical log date more apparent, contextualize portion adjustment, edit favorite definitions independently of historical entries, add local autocomplete and enable straightforward weight corrections.
-- Confirm specific behavior and acceptance tests with the owner before starting.
+- Quick-adds and undo retain the displayed quick-card order and the existing DOM nodes; persisted recency still updates immediately. Rebuild after a date change, returning from another tab, full reload or a deliberate template operation.
+- Move Back to today into the historical-date banner immediately above the logging action. Display the destination in the form and keep an in-progress food or weight draft on its original date across midnight.
+- Use an Adjust serving mode with the quantity field immediately after the name, moving the same control in the DOM to preserve logical focus order; the normal new-food layout is unchanged. Show up to five local name matches from favorites/recents when typing in the new-food form, prefer prefixes and favorites, deduplicate exact templates, and confirm before replacing entered nutrients/servings.
+- Adjust a favorite → Edit saved favorite to update its name and per-serving nutrients without logging a food or changing earlier entries or recents. Preserve favorite position, unknowns, zero, existing food undo, and draft on failed writes; refuse duplicate or stale edits. Old recent templates, if any, remain independent.
+- Weight history displays full dates, Edit and confirmed Remove actions, and Show more for older entries. Edit the value on its original date; remove and re-log to change a date. Confirm replacing a single existing day on a new log; if multiple legacy readings exist on a date, require individual corrections. Redraw history, summaries and charts on success; refuse stale updates and preserve other readings.
+
+**Verification:** 71 automated Node tests passed (58 baseline plus 13 focused regression tests). Static markup parse, unique IDs, label and control references, normal form order and three canvases verified; `git diff --check` passed. Playwright Chromium and WebKit executables are missing; actual browser rendering, iPhone keyboard and touch remain unverified.
+
+**Acceptance:** Rapid taps continue logging the same displayed food, current vs historical destination is clear, adjustment and local autocomplete work without unwanted saves, favorite edits change reusable definitions only, and weight correction/deletion updates history and Trends while protecting other data and drafts. Restore clears all correction state. No format migration, external databases or offline code.
 
 ## Phase 9 — Offline reliability (planned)
 

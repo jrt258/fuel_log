@@ -1,6 +1,20 @@
 # FuelLog changelog
 
-## Phase 7 — Mobile UI polish (pending owner review/merge)
+## Phase 8 — Logging refinements (pending owner review/merge)
+
+- Quick-adds and undo no longer rebuild the visible recent/favorite strips, so repeated taps keep targeting the displayed food and horizontal scroll position. Recency still updates in storage and is reflected on re-entry, date changes or template operations.
+- A historical date banner next to the primary action shows the destination and Back to today; forms show their selected date and an in-progress draft remains on its original day across midnight. Adjust serving places the quantity control first after the name while normal new/edit field order remains intact.
+- Typing a new food shows up to five locally stored favorites/recent matches, with prefix matches prioritized, duplicates removed and source/nutrients visible. Selecting a suggestion populates the editable serving form; it does not log automatically. Entered nutrition/serving values require confirmation before replacement.
+- On a favorite, Adjust → Edit saved favorite opens a definition-only form. Save favorite preserves the favorite position and food history, recents and existing food undo; explicit zero and unknowns are retained. Duplicate/stale edits and failed writes are rejected without discarding the draft. Previously logged recent templates may still appear independently.
+- Weight history now has Edit and confirmed Remove actions, full dates and a Show more option. Editing locks the original date and updates only that measurement, including duplicate legacy days; corrected dates can be removed and re-logged. New logging over a single measurement requires confirmation; multiple existing same-day measurements must be corrected individually. Weight history, latest summary and charts refresh on successful changes. Backups/restore use the existing storage format and clear pending correction drafts on successful restore.
+
+### Verification
+
+Run `node --test tests/*.test.cjs`: 71 passed, 0 failed (58 baseline plus 13 new tests). Cases cover rapid quick-add, deferred recency and undo, selected and midnight draft dates, local suggestions and overwrite cancellation, isolated favorite editing including stale/duplicate/write failures, individual weight edits/deletions and chart updates, stale/cancel/write failures, older history, confirmed replacement and restore of active correction drafts. Static markup parser reported no errors; IDs, label and aria-controls references, normal form order and three chart canvases checked; `git diff --check` passed. Chromium and WebKit browser executables are missing. No visual browser or physical iPhone checks performed.
+
+Manual review: on iPhone, try repeated quick-adds from a scrolled strip, navigate to another date and back, add/undo, enter a local suggestion, adjust a fractional serving, edit a favorite without logging, and correct/remove weights (including older measurements). Check historical destination, the keyboard and both color modes. Keep current backup and existing local data. Phase 9 requires a separate authorization after merge.
+
+## Phase 7 — Mobile UI polish (merged, PR #8)
 
 - Recent and favorite cards use equal-height two-line name/nutrition slots and a common 44px right action column, with the enlarged plus centered over the star, and no stretched blank region below the Adjust/star row. Cards are 172px wide; overflowing names are clamped while the full name remains available to assistive technology and in Adjust.
 - `touch-action: manipulation` suppresses double-tap zoom on supporting browsers without disabling pinch zoom or scrolling. Existing 16px inputs and viewport are retained. Log New Food replaces the collapsed action label.
