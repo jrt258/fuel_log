@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const core = require('../fuel-data.js');
 const source = fs.readFileSync(new URL('../index.html', 'file://' + __filename), 'utf8').match(/<script>\s*([\s\S]*?)<\/script>/)[1];
-function setup() {
+function setup({ dark=false, chartAvailable=true } = {}) {
   const date = core.localDateKey();
   const original = [{name:'<img onerror="evil()">',protein:0,calories:100},{name:'Legacy',protein:10,calories:50,qty:2}];
   const map = new Map([
@@ -20,7 +20,7 @@ function setup() {
       const classes = new Set();
       elements.set(id, {id, value:'', textContent:'', innerHTML:'', hidden:false, style:{}, validity:{badInput:false}, dataset:{},
         classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x)},
-        attributes:{}, setAttribute(k,v){this.attributes[k]=String(v)}, removeAttribute(k){delete this.attributes[k]}, addEventListener(){}, appendChild(){}, querySelectorAll(){return []}, focus(){}, getContext(){return {clearRect(){},fillText(){}}}});
+        attributes:{}, setAttribute(k,v){this.attributes[k]=String(v)}, removeAttribute(k){delete this.attributes[k]}, addEventListener(){}, appendChild(){}, querySelectorAll(){return []}, focus(){}, getContext(){return {id,clearRect(){},fillText(){}}}});
     }
     return elements.get(id);
   };
@@ -29,12 +29,12 @@ function setup() {
   const sandbox = { FuelData:core, Date, Math,
     localStorage:{getItem(k){if(failRead)throw Error('read failure');return map.get(k)??null},setItem(k,v){if(fail)throw Error('quota');map.set(k,v)}},
     document:{getElementById:element,createElement:()=>element('created'),addEventListener(){},querySelectorAll(){return []},body:{appendChild(){}}},
-    window:{confirm(){return true},addEventListener(){},scrollTo(){},matchMedia(){return {matches:false}}},
-    Chart: class {constructor(ctx,config){charts.push(config)} destroy(){}}, setInterval(){},setTimeout(){},
+    window:{confirm(){return true},addEventListener(){},scrollTo(){},matchMedia(){return {matches:dark}}},
+    Chart: chartAvailable ? class {constructor(ctx,config){config.canvasId=ctx.id;charts.push(config);this.config=config} destroy(){this.config.destroyed=true}} : undefined, setInterval(){},setTimeout(){},
   };
   vm.createContext(sandbox); vm.runInContext(source,sandbox);
   const run = s => vm.runInContext(s,sandbox);
-  return {date,original,map,element,run,charts,failWrites:v=>fail=v,failReads:v=>failRead=v};
+  return {date,original,map,element,run,charts,chartFor:id=>charts.filter(c=>c.canvasId===id+'Chart').at(-1),failWrites:v=>fail=v,failReads:v=>failRead=v};
 }
 test('existing data, safe rendering, zero recents and missing macros', () => {
   const a=setup();
@@ -49,14 +49,15 @@ test('existing data, safe rendering, zero recents and missing macros', () => {
   a.run('addFood()');
   let saved=JSON.parse(a.map.get('fl_food_'+a.date));
   assert.equal(saved.length,3); assert.equal(saved[2].protein,0);
-  a.run('renderIntakeChart()');
-  assert.equal(a.charts.at(-1).data.datasets[0].data.at(-1),10);
+  a.run('renderTrends()');
+  assert.equal(a.chartFor('protein').data.datasets[0].data.at(-1),10);
   a.element('food-name').value='Unknown protein'; a.element('food-calories').value='200';
   a.run('addFood()');
   saved=JSON.parse(a.map.get('fl_food_'+a.date));
   assert.equal(saved[3].protein,null);
-  a.run('renderIntakeChart()');
-  assert.equal(a.charts.at(-1).data.datasets[0].data.at(-1),null);
+  a.run('renderTrends()');
+  assert.equal(a.run('trendData.intake.at(-1).protein.value'),null);
+  assert.match(a.element('trend-protein-status').textContent,/No known protein/);
   assert.match(a.element('food-list-card').innerHTML,/Protein unknown/);
   a.run('removeFood(foodLog[0].id)');
   const after=JSON.parse(a.map.get('fl_food_'+a.date));
@@ -159,9 +160,8 @@ test('Trends preserves chart controls, weight logging and Goals; returning retai
   assert.equal(a.charts.length,0);
   a.run("switchSection('trends', document.getElementById('nav-trends'))");
   assert.equal(a.charts.length,2);
-  a.run("switchTrend('weight')");
-  assert.equal(a.element('trend-intake').hidden,true);
-  assert.equal(a.element('trend-weight').hidden,false);
+  a.run('openWeightLog()');
+  assert.equal(a.element('weight-management').open,true);
   a.element('weight-input').value='171'; a.run('addWeight()');
   assert.match(a.element('weight-summary').innerHTML,/171.0/);
   assert.match(a.element('weight-list-card').innerHTML,/171.0/);
@@ -253,17 +253,17 @@ test('legacy name-only edit preserves historical totals and undo restores the sn
 });
 test('goal saves atomically begin history and historical chart targets are not fabricated', () => {
   const a=setup(), old=a.map.get('fl_goals');
-  a.run('renderIntakeChart()');
-  assert.equal(a.charts.at(-1).data.datasets.length,2);
+  a.run('renderTrends()');
+  assert.equal(a.chartFor('protein').data.datasets.length,1);
   a.run('loadGoalsForm()');a.failWrites(true);a.run('saveGoals()');
   assert.equal(a.map.get('fl_goals'),old);
   a.failWrites(false);a.run('saveGoals()');
   const history=JSON.parse(a.map.get('fl_goals')).goalHistory;
   assert.deepEqual(history,[{date:a.date,protein:150,calories:2200,weight:170}]);
-  a.run('renderIntakeChart()');
-  const target=a.charts.at(-1).data.datasets.find(d=>d.label==='Recorded protein target');
+  a.run('renderTrends()');
+  const target=a.chartFor('protein').data.datasets.find(d=>d.label==='Recorded target');
   assert.deepEqual(Array.from(target.data),[null,null,null,null,null,null,150]);
-  assert.equal(a.charts.at(-1).data.labels.at(-1),'Today*');
+  assert.match(a.chartFor('protein').data.labels.at(-1),/\*$/);
   a.element('goal-protein').value='160';a.run('saveGoals()');
   assert.deepEqual(JSON.parse(a.map.get('fl_goals')).goalHistory,[{date:a.date,protein:160,calories:2200,weight:170}]);
 });
@@ -280,4 +280,117 @@ test('trend adapter uses live local logs and distinguishes unreadable data from 
   const failed=a.run("getTrendData('7D')");
   assert.equal(failed.weightDataAvailable,false);assert.equal(failed.goalHistoryAvailable,false);
   assert.equal(a.map.get('fl_food_'+yesterday),'{broken');
+});
+
+test('shared selector renders separate zero-based bars and weight charts from aggregation in every range', () => {
+  const a=setup();
+  const yesterday=core.shiftDate(a.date,-1);
+  a.map.set('fl_food_'+yesterday,JSON.stringify([{name:'Zero',protein:0,calories:0}]));
+  a.map.set('fl_weight',JSON.stringify([{date:yesterday,weight:170}]));
+  a.run("switchSection('trends', document.getElementById('nav-trends'))");
+  for (const range of ['7D','1M','3M','6M','1Y']) {
+    a.run(`setTrendRange('${range}')`);
+    const data=a.run('trendData');
+    assert.equal(data.range,range);
+    for(const key of ['calories','protein']) {
+      const c=a.chartFor(key);
+      assert.equal(c.type,'bar');assert.equal(c.options.scales.y.beginAtZero,true);
+      assert.deepEqual(Object.keys(c.options.scales),['x','y']);
+      assert.equal(c.data.labels.length,data.intake.length);
+      assert.deepEqual(Array.from(c.data.datasets[0].data),Array.from(data.intake,b=>b[key].value));
+    }
+    const w=a.chartFor('weight');
+    assert.equal(w.type,'line');assert.equal(w.data.labels.length,data.weight.length);
+    assert.equal(w.data.datasets[0].tension,0);assert.equal(w.data.datasets[0].spanGaps,false);
+    assert.equal(a.element('trend-range-'+range).attributes['aria-pressed'],'true');
+  }
+  assert.ok(a.chartFor('calories').data.labels.length<=13);
+});
+test('calendar period arrows are contiguous, reversible, and cannot navigate to future', () => {
+  const a=setup();
+  a.run("renderTrends();setTrendRange('1M')");
+  const current=a.run('trendData.end'), start=a.run('trendData.start');
+  a.run('stepTrendPeriod(-1)');
+  assert.equal(a.run('trendData.end'),core.shiftDate(start,-1));
+  const prior=a.run('trendData.end');a.run('stepTrendPeriod(-1);stepTrendPeriod(1)');
+  assert.equal(a.run('trendData.end'),prior);
+  a.run('stepTrendPeriod(1);stepTrendPeriod(1)');
+  assert.equal(a.run('trendData.end'),current);
+  assert.equal(a.element('trend-next').disabled,true);
+  a.run('stepTrendPeriod(-1);returnLatestTrend()');
+  assert.equal(a.run('trendData.end'),current);
+  assert.equal(a.element('trend-latest').hidden,true);
+});
+test('missing, explicit zero and potentially incomplete today remain visually distinct', () => {
+  const a=setup(), yesterday=core.shiftDate(a.date,-1);
+  a.map.set('fl_food_'+yesterday,JSON.stringify([{name:'Zero',protein:0,calories:0}]));
+  a.run('renderTrends()');
+  const c=a.chartFor('calories');
+  assert.deepEqual(Array.from(c.data.datasets[0].data),[null,null,null,null,null,0,150]);
+  assert.deepEqual(Array.from(c.data.datasets.find(d=>d.label==='Recorded zero').data),[null,null,null,null,null,0,null]);
+  assert.notEqual(c.data.datasets[0].backgroundColor.at(-1),c.data.datasets[0].backgroundColor.at(-2));
+  assert.match(a.element('trend-explainer').textContent,/today, which may be incomplete/);
+  assert.match(a.element('trend-calories-coverage').textContent,/2 of 7 days/);
+  a.run("inspectTrend('calories',0)");
+  assert.match(a.element('trend-calories-inspect').innerHTML,/No log/);
+  a.run("inspectTrend('calories',5)");
+  assert.match(a.element('trend-calories-inspect').innerHTML,/0 kcal/);
+  a.run("inspectTrend('calories',6)");
+  assert.match(a.element('trend-calories-inspect').innerHTML,/may be incomplete/);
+});
+test('short weight charts show original measurements as dots plus rolling averages, long ranges show true means', () => {
+  const a=setup(), yesterday=core.shiftDate(a.date,-1), older=core.shiftDate(a.date,-8);
+  a.map.set('fl_weight',JSON.stringify([{date:older,weight:180},{date:yesterday,weight:170},{date:yesterday,weight:172}]));
+  a.run('renderTrends()');
+  let c=a.chartFor('weight');
+  const dots=c.data.datasets.find(d=>d.label==='Weigh-in'), rolling=c.data.datasets.find(d=>d.label==='7-day rolling average');
+  assert.equal(dots.showLine,false);assert.deepEqual(Array.from(dots.data,p=>p.y),[170,172]);
+  assert.deepEqual(Array.from(rolling.data),Array.from(a.run('trendData.weight'),b=>b.rolling.value));
+  assert.equal(rolling.tension,0);assert.equal(rolling.spanGaps,false);
+  a.run("inspectTrend('weight',5)");
+  assert.match(a.element('trend-weight-inspect').innerHTML,/Recorded weigh-ins: 170 lb, 172 lb/);
+  a.run("setTrendRange('3M')");
+  c=a.chartFor('weight');
+  assert.equal(c.data.datasets[0].label,'Mean weight');
+  assert.deepEqual(Array.from(c.data.datasets[0].data),Array.from(a.run('trendData.weight'),b=>b.value));
+});
+test('only known constant bucket target appears; user can inspect and jump to the daily log', () => {
+  const a=setup(), yesterday=core.shiftDate(a.date,-1);
+  a.map.set('fl_goals',JSON.stringify({protein:150,calories:2200,weight:170,goalHistory:[{date:yesterday,protein:150,calories:2200,weight:170}]}));
+  a.run("switchSection('trends',document.getElementById('nav-trends'))");
+  const c=a.chartFor('calories'), target=c.data.datasets.find(d=>d.label==='Recorded target');
+  assert.deepEqual(Array.from(target.data),[null,null,null,null,null,2200,2200]);
+  assert.equal(target.spanGaps,false);
+  // Exercise the actual Chart.js click callback with a category coordinate.
+  c.options.onClick({x:50,y:50},[],{chartArea:{left:0,right:100,top:0,bottom:100},scales:{x:{getValueForPixel:()=>5}}});
+  assert.match(a.element('trend-calories-inspect').innerHTML,/Open daily log/);
+  assert.match(a.element('trend-calories-inspect').innerHTML,/Recorded target: 2,200 kcal/);
+  a.run(`openTrendDay('${yesterday}')`);
+  assert.equal(a.element('food-date').value,yesterday);
+  assert.equal(a.element('nav-log').attributes['aria-current'],'page');
+  assert.equal(c.destroyed,true);
+});
+test('data details work without Chart.js; empty and unreadable charts have explicit states', () => {
+  const a=setup({chartAvailable:false});
+  a.map.set('fl_weight','{broken');
+  a.run('renderTrends()');
+  assert.equal(a.element('trend-calories-plot').hidden,true);
+  assert.match(a.element('trend-calories-status').textContent,/Chart unavailable/);
+  assert.match(a.element('trend-calories-rows').innerHTML,/150 kcal/);
+  assert.match(a.element('trend-weight-status').textContent,/unavailable/);
+  a.run("inspectTrend('calories',6,true)");
+  assert.match(a.element('trend-calories-inspect').innerHTML,/150 kcal/);
+  a.run("closeTrendInspect('calories')");
+  assert.equal(a.element('trend-calories-inspect').hidden,true);
+});
+test('dark mode uses distinct readable metric colors; adding weight redraws without losing selected range', () => {
+  const a=setup({dark:true});
+  a.run("switchSection('trends',document.getElementById('nav-trends'));setTrendRange('6M')");
+  assert.match(a.chartFor('calories').data.datasets[0].backgroundColor.at(-1),/^#5498e8/);
+  assert.match(a.chartFor('protein').data.datasets[0].backgroundColor.at(-1),/^#2bc492/);
+  a.element('weight-input').value='172';a.run('openWeightLog();addWeight()');
+  assert.equal(a.run('trendRange'),'6M');
+  assert.equal(a.chartFor('weight').data.datasets[0].borderColor,'#e09a2a');
+  assert.equal(a.chartFor('weight').data.datasets[0].data.at(-1),172);
+  assert.match(a.element('weight-list-card').innerHTML,/172.0/);
 });

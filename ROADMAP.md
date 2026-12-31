@@ -13,11 +13,11 @@ This roadmap records the agreed six-branch plan. Each phase starts from the late
 | 1 | `fix/data-integrity` | Merged | [PR #2](https://github.com/jrt258/fuel_log/pull/2) |
 | 2 | `feature/today-screen` | Merged | [PR #3](https://github.com/jrt258/fuel_log/pull/3) |
 | 3 | `feature/food-logging` | Merged | [PR #4](https://github.com/jrt258/fuel_log/pull/4) |
-| 4 | `feature/chart-data` | Implemented; awaiting PR merge | [PR #5](https://github.com/jrt258/fuel_log/pull/5) |
-| 5 | `feature/trends-screen` | Planned | — |
+| 4 | `feature/chart-data` | Merged | [PR #5](https://github.com/jrt258/fuel_log/pull/5) |
+| 5 | `feature/trends-screen` | Implemented; awaiting PR merge | [PR #6](https://github.com/jrt258/fuel_log/pull/6) |
 | 6 | `feature/ios-polish` | Planned | — |
 
-**Next checkpoint:** Review and merge the Phase 4 PR. Begin Phase 5 only after merge and owner authorization.
+**Next checkpoint:** Review and merge the Phase 5 PR. Begin Phase 6 only after merge and owner authorization.
 
 Phase 1 verification: 12 automated Node tests passed (pure data functions and inline app logic with DOM/storage/Chart.js test doubles). Real browser and iPhone checks remain pending; the local Chromium executable could not launch. Existing legacy records are read without rewriting; stable IDs are persisted when a day is successfully modified. Legacy numeric zeros remain intact because their original intent cannot be recovered.
 
@@ -26,6 +26,8 @@ Phase 2 verification: 17 automated Node tests passed (including the 12 Phase 1 c
 Phase 3 verification: 23 automated Node tests passed (17 existing checks and six new tests, including fractional portions, favorites, snapshots, editing, repeating, undo and storage failures). Static markup nesting, IDs and labels checked. The latest food action can be undone within the current page session; edits stay on the original date and Repeat today copies the recorded totals exactly. Browser rendering and real iPhone interaction remain unverified.
 
 Phase 4 verification: 35 automated Node tests passed (23 existing plus 12 new). The reusable chart-data API uses trailing calendar ranges, Monday–Sunday weeks and calendar months, clipped to the selected dates. Today is included where a nutrient is known and flagged as potentially incomplete. Metric-specific daily means exclude days with unknown values and distinguish unlogged/unreadable days; weight means use recorded measurements. Goal history begins with an explicit save, with the latest save on a local day effective for that day. No earlier goals inferred. Phase 5 will connect the tested aggregation API to the new chart layout; existing charts remain in place, with corrected historical target references and a current-day label. Browser/iPhone rendering remains unverified.
+
+Phase 5 verification: 42 automated Node tests passed (35 prior checks, including adapted chart integration assertions, plus seven new tests). Trends now renders three independent charts from the tested data API, shares one calendar-range selector, supports exact reverse period navigation, shows average/coverage and current-day uncertainty, and provides chart taps plus accessible View data details. Short weight ranges show measured dots and straight rolling averages; longer ranges show measured-period means with gaps. Selecting a different range returns to the latest period; chart taps or list rows show exact covered dates and daily intake links. Weight log/history remain accessible. Static markup, IDs, labels and three chart canvases verified; actual Chart.js rendering and iPhone interaction remain unverified because Chromium could not launch.
 
 ## Phase 1 — Data integrity and reliability
 

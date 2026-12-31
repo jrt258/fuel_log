@@ -595,6 +595,48 @@
   .undo-bar span { flex: 1; font-size: 13px; overflow-wrap: anywhere; }
   .undo-bar button { min-height: 44px; }
   body.has-undo { padding-bottom: calc(var(--safe-bottom) + 172px); }
+  /* Trends: one range, three independent units, compact on a phone. */
+  .trend-ranges { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; padding:4px; background:var(--surface2); border-radius:13px; margin-bottom:10px; }
+  .trend-range { min-height:44px; min-width:0; border:1px solid transparent; background:transparent; border-radius:9px; color:var(--text2); font:600 13px 'DM Sans',sans-serif; cursor:pointer; }
+  .trend-range[aria-pressed="true"] { background:var(--surface); color:var(--text); border-color:var(--border); }
+  .trend-period { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:8px; align-items:center; margin-bottom:8px; }
+  .trend-period-label { text-align:center; font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+  .trend-latest { display:block; margin:0 auto 8px; min-height:44px; }
+  .trend-explainer { font-size:12px; line-height:1.5; color:var(--text2); margin:8px 0 16px; }
+  .trend-card { padding:14px 12px 10px; margin-bottom:12px; min-width:0; }
+  .trend-card + .trend-card { margin-top:12px; }
+  .trend-card-header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .trend-card-title { display:flex; align-items:center; gap:7px; font-size:16px; font-weight:600; }
+  .trend-card-title .metric-dot { flex-shrink:0; }
+  .trend-card-header button { min-height:44px; }
+  .trend-stat { font:500 25px/1.3 'DM Mono',monospace; margin-top:8px; overflow-wrap:anywhere; }
+  .trend-stat small { font:400 12px 'DM Sans',sans-serif; color:var(--text2); margin-left:4px; }
+  .trend-coverage { font-size:12px; line-height:1.5; color:var(--text2); margin:4px 0 8px; }
+  .trend-plot { position:relative; height:180px; width:100%; min-width:0; }
+  .trend-plot canvas { display:block; max-width:100%; }
+  .trend-legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:11px; color:var(--text2); margin:8px 0; line-height:1.5; }
+  .trend-legend span { display:inline-flex; align-items:center; gap:5px; }
+  .legend-mark { display:inline-block; width:15px; height:3px; background:currentColor; }
+  .legend-mark.dot { width:7px; height:7px; border-radius:50%; }
+  .legend-mark.dash { height:0; background:none; border-top:2px dashed currentColor; }
+  .trend-status { font-size:13px; padding:18px 4px; color:var(--text2); text-align:center; }
+  .trend-inspect { background:var(--surface2); border-radius:10px; padding:10px 12px; margin:8px 0; font-size:13px; line-height:1.5; }
+  .trend-inspect strong { font-weight:600; display:block; }
+  .trend-inspect p { color:var(--text2); margin:3px 0; overflow-wrap:anywhere; }
+  .trend-inspect .btn-ghost { margin-top:5px; min-height:44px; }
+  .trend-data { border-top:1px solid var(--border); margin-top:4px; }
+  .trend-data summary, .weight-management summary { min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer; font-size:13px; font-weight:600; list-style:none; }
+  .trend-data summary::-webkit-details-marker, .weight-management summary::-webkit-details-marker { display:none; }
+  .trend-data summary::after, .weight-management summary::after { content:'+'; color:var(--text2); font-size:20px; }
+  .trend-data[open] summary::after, .weight-management[open] summary::after { content:'−'; }
+  .trend-row { display:flex; width:100%; gap:8px; justify-content:space-between; align-items:center; text-align:left; min-height:44px; border:0; border-top:1px solid var(--border); background:none; color:var(--text); padding:8px 2px; font:500 12px 'DM Sans',sans-serif; cursor:pointer; }
+  .trend-row span { min-width:0; overflow-wrap:anywhere; }
+  .trend-row small { display:block; font-size:11px; font-weight:400; color:var(--text2); }
+  .trend-row .trend-row-value { text-align:right; max-width:45%; flex-shrink:0; font-family:'DM Mono',monospace; }
+  .weight-management { padding:0 12px 12px; margin-top:14px; }
+  .weight-management > .card { margin:8px 0; }
+  .weight-management .section-heading { margin-top:16px; }
+  @media (max-width:350px) { .trend-card { padding:12px 8px 8px; } .trend-range { font-size:12px; } .trend-plot { height:165px; } }
 </style>
 </head>
 <body>
@@ -683,51 +725,68 @@
 <!-- TRENDS SECTION -->
 <div class="section" id="section-trends">
   <h1 class="page-title">Trends</h1>
-  <div class="trend-tabs" role="group" aria-label="Trend view">
-    <button type="button" id="trend-intake-tab" class="trend-tab" aria-pressed="true" aria-controls="trend-intake" onclick="switchTrend('intake')">Intake</button>
-    <button type="button" id="trend-weight-tab" class="trend-tab" aria-pressed="false" aria-controls="trend-weight" onclick="switchTrend('weight')">Weight</button>
+  <div class="trend-ranges" role="group" aria-label="Trend time range">
+    <button type="button" class="trend-range" id="trend-range-7D" aria-pressed="true" onclick="setTrendRange('7D')">7D</button>
+    <button type="button" class="trend-range" id="trend-range-1M" aria-pressed="false" onclick="setTrendRange('1M')">1M</button>
+    <button type="button" class="trend-range" id="trend-range-3M" aria-pressed="false" onclick="setTrendRange('3M')">3M</button>
+    <button type="button" class="trend-range" id="trend-range-6M" aria-pressed="false" onclick="setTrendRange('6M')">6M</button>
+    <button type="button" class="trend-range" id="trend-range-1Y" aria-pressed="false" onclick="setTrendRange('1Y')">1Y</button>
   </div>
-  <div id="trend-intake">
-  <div class="section-heading">Intake trend</div>
-  <div class="card">
-    <div class="pills-row" style="padding-bottom:12px;">
-      <button type="button" class="metric-pill active-protein" id="range-7" onclick="setIntakeRange(7, this)">7 days</button>
-      <button type="button" class="metric-pill inactive" id="range-30" onclick="setIntakeRange(30, this)">1 month</button>
-      <button type="button" class="metric-pill inactive" id="range-90" onclick="setIntakeRange(90, this)">3 months</button>
-      <button type="button" class="metric-pill inactive" id="range-365" onclick="setIntakeRange(365, this)">1 year</button>
-    </div>
-    <p class="metric-note" style="margin:0 12px 8px;">Today may be incomplete. Dashed targets appear only for dates with saved goal history.</p>
-    <div class="chart-container" style="height:220px;">
-      <canvas id="intakeChart"></canvas>
-    </div>
+  <div class="trend-period">
+    <button class="date-arrow" type="button" id="trend-prev" onclick="stepTrendPeriod(-1)" aria-label="Previous period"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <p id="trend-period-label" class="trend-period-label" aria-live="polite"></p>
+    <button class="date-arrow" type="button" id="trend-next" onclick="stepTrendPeriod(1)" aria-label="Next period" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
-
-  <div class="section-heading">Overview</div>
-  <div class="card">
-    <div class="pills-row">
-      <button type="button" class="metric-pill active-protein" id="pill-protein" onclick="togglePill('protein')">
-        <span class="pill-dot" style="background:var(--green);"></span>Protein
-      </button>
-      <button type="button" class="metric-pill active-calories" id="pill-calories" onclick="togglePill('calories')">
-        <span class="pill-dot" style="background:var(--blue);"></span>Calories
-      </button>
-      <button type="button" class="metric-pill active-weight" id="pill-weight" onclick="togglePill('weight')">
-        <span class="pill-dot" style="background:var(--amber);"></span>Weight
-      </button>
+  <button id="trend-latest" class="btn-ghost trend-latest" type="button" onclick="returnLatestTrend()" hidden>Back to latest</button>
+  <p id="trend-explainer" class="trend-explainer"></p>
+  <article class="card trend-card" aria-labelledby="trend-calories-title">
+    <div class="trend-card-header">
+      <h2 class="trend-card-title" id="trend-calories-title"><span class="metric-dot" style="background:var(--blue)"></span>Calories</h2>
     </div>
-    <div class="pills-row" style="padding-top:4px;padding-bottom:12px;border-top:0.5px solid var(--border);margin-top:8px;">
-      <button type="button" class="metric-pill active-protein" id="orange-7" onclick="setOverviewRange(7, this)">7 days</button>
-      <button type="button" class="metric-pill inactive" id="orange-30" onclick="setOverviewRange(30, this)">1 month</button>
-      <button type="button" class="metric-pill inactive" id="orange-90" onclick="setOverviewRange(90, this)">3 months</button>
-      <button type="button" class="metric-pill inactive" id="orange-365" onclick="setOverviewRange(365, this)">1 year</button>
+    <div id="trend-calories-stat" class="trend-stat"></div>
+    <p id="trend-calories-coverage" class="trend-coverage"></p>
+    <div id="trend-calories-plot" class="trend-plot"><canvas id="caloriesChart" role="img" aria-label="Calories trend. Open View data for exact values."></canvas></div>
+    <p id="trend-calories-status" class="trend-status" hidden></p>
+    <div id="trend-calories-legend" class="trend-legend"></div>
+    <div id="trend-calories-inspect" class="trend-inspect" aria-live="polite" hidden></div>
+    <details class="trend-data" id="trend-calories-data">
+      <summary>View data</summary>
+      <div id="trend-calories-rows"></div>
+    </details>
+  </article>
+  <article class="card trend-card" aria-labelledby="trend-protein-title">
+    <div class="trend-card-header">
+      <h2 class="trend-card-title" id="trend-protein-title"><span class="metric-dot" style="background:var(--green)"></span>Protein</h2>
     </div>
-    <div class="chart-container" style="height:230px;">
-      <canvas id="overviewChart"></canvas>
+    <div id="trend-protein-stat" class="trend-stat"></div>
+    <p id="trend-protein-coverage" class="trend-coverage"></p>
+    <div id="trend-protein-plot" class="trend-plot"><canvas id="proteinChart" role="img" aria-label="Protein trend. Open View data for exact values."></canvas></div>
+    <p id="trend-protein-status" class="trend-status" hidden></p>
+    <div id="trend-protein-legend" class="trend-legend"></div>
+    <div id="trend-protein-inspect" class="trend-inspect" aria-live="polite" hidden></div>
+    <details class="trend-data" id="trend-protein-data">
+      <summary>View data</summary>
+      <div id="trend-protein-rows"></div>
+    </details>
+  </article>
+  <article class="card trend-card" aria-labelledby="trend-weight-title">
+    <div class="trend-card-header">
+      <h2 class="trend-card-title" id="trend-weight-title"><span class="metric-dot" style="background:var(--amber)"></span>Weight</h2>
+      <button class="btn-ghost" type="button" onclick="openWeightLog()">Log weight</button>
     </div>
-  </div>
-
-  </div>
-  <div id="trend-weight" hidden>
+    <div id="trend-weight-stat" class="trend-stat"></div>
+    <p id="trend-weight-coverage" class="trend-coverage"></p>
+    <div id="trend-weight-plot" class="trend-plot"><canvas id="weightChart" role="img" aria-label="Weight trend. Open View data for exact values."></canvas></div>
+    <p id="trend-weight-status" class="trend-status" hidden></p>
+    <div id="trend-weight-legend" class="trend-legend"></div>
+    <div id="trend-weight-inspect" class="trend-inspect" aria-live="polite" hidden></div>
+    <details class="trend-data" id="trend-weight-data">
+      <summary>View data</summary>
+      <div id="trend-weight-rows"></div>
+    </details>
+  </article>
+  <details id="weight-management" class="card weight-management">
+    <summary>Weight log &amp; history</summary>
     <div class="card weight-summary" id="weight-summary"></div>
   <div class="section-heading">Log weight</div>
   <div class="card">
@@ -745,25 +804,11 @@
     </div>
   </div>
 
-  <div class="section-heading">Trend</div>
-  <div class="card">
-    <div class="pills-row" style="padding-bottom:12px;">
-      <button type="button" class="metric-pill active-protein" id="wrange-7" onclick="setWeightRange(7, this)">7 days</button>
-      <button type="button" class="metric-pill inactive" id="wrange-30" onclick="setWeightRange(30, this)">1 month</button>
-      <button type="button" class="metric-pill inactive" id="wrange-90" onclick="setWeightRange(90, this)">3 months</button>
-      <button type="button" class="metric-pill inactive" id="wrange-365" onclick="setWeightRange(365, this)">1 year</button>
-    </div>
-    <div class="chart-container">
-      <canvas id="weightChart"></canvas>
-    </div>
-  </div>
-
   <div class="section-heading">History</div>
   <div class="card" id="weight-list-card">
     <div class="weight-item"><div class="empty-state">No entries yet</div></div>
   </div>
-</div>
-
+  </details>
 </div>
 
 <!-- GOALS SECTION -->
@@ -796,19 +841,19 @@
 
 <!-- BOTTOM NAV -->
 <nav class="bottom-nav" aria-label="Main navigation">
-  <button class="nav-btn active" type="button" data-section="log" aria-current="page" onclick="switchSection('log', this)">
+  <button class="nav-btn active" type="button" id="nav-log" data-section="log" aria-current="page" onclick="switchSection('log', this)">
     <svg class="nav-icon" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="3" width="16" height="16" rx="3"/><line x1="7" y1="11" x2="15" y2="11"/><line x1="7" y1="7" x2="15" y2="7"/><line x1="7" y1="15" x2="11" y2="15"/>
     </svg>
     Today
   </button>
-  <button class="nav-btn" type="button" data-section="trends" onclick="switchSection('trends', this)">
+  <button class="nav-btn" type="button" id="nav-trends" data-section="trends" onclick="switchSection('trends', this)">
     <svg class="nav-icon" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="3,16 7,10 11,13 15,7 19,11"/><line x1="3" y1="19" x2="19" y2="19"/>
     </svg>
     Trends
   </button>
-  <button class="nav-btn" type="button" data-section="goals" onclick="switchSection('goals', this)">
+  <button class="nav-btn" type="button" id="nav-goals" data-section="goals" onclick="switchSection('goals', this)">
     <svg class="nav-icon" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="11" cy="11" r="8"/><circle cx="11" cy="11" r="4"/><circle cx="11" cy="11" r="1" fill="currentColor"/>
     </svg>
@@ -869,7 +914,6 @@ function newFoodId() {
 // ── State ─────────────────────────────────────────────────────────────────────
 let goals = load('fl_goals', { protein: 0, calories: 0, weight: 0 });
 let weightLog = load('fl_weight', []);
-const pillVisible = { protein: true, calories: true, weight: true };
 
 // activeLogDate tracks which day the food list shows
 let activeLogDate = todayKey();
@@ -1247,7 +1291,7 @@ for (const id of ['food-protein', 'food-calories', 'qty-input']) {
 }
 
 // ── Build historical daily totals from localStorage ───────────────────────────
-// Phase 5 consumes this adapter; existing chart layouts remain in place during Phase 4.
+// Use tested chart aggregation with current localStorage values.
 function getTrendData(range, end = todayKey()) {
   const weights = load('fl_weight', []), savedGoals = load('fl_goals', {});
   const readFailed = key => storageErrors.get(key)?.startsWith('Could not read');
@@ -1260,224 +1304,232 @@ function getTrendData(range, end = todayKey()) {
     goalHistory: readFailed("fl_goals") ? null : savedGoals.goalHistory ?? [] });
 }
 
-function getDailyTotals(days) {
-  return FuelData.dateRange(todayKey(), days).map(date => {
-    const totals = FuelData.summarize(load('fl_food_' + date, []));
-    return { date, ...totals };
-  });
+// ── Trends: shared range, independent charts ─────────────────────────────────
+const trendRanges = ['7D', '1M', '3M', '6M', '1Y'];
+const trendMetrics = ['calories', 'protein', 'weight'];
+const trendMeta = {
+  calories: { title:'Calories', unit:'kcal', color:'blue', light:'#2874c8', dark:'#5498e8', digits:0 },
+  protein: { title:'Protein', unit:'g', color:'green', light:'#1D9E75', dark:'#2bc492', digits:1 },
+  weight: { title:'Weight', unit:'lb', color:'amber', light:'#b87314', dark:'#e09a2a', digits:1 }
+};
+let trendRange = '7D', trendEnd = null, trendFutureEnds = [], trendData = null;
+const trendCharts = {};
+const trendEl = (metric, part) => document.getElementById('trend-' + metric + '-' + part);
+
+function trendDate(date, year = false) {
+  return new Intl.DateTimeFormat('en-US', { month:'short', day:'numeric', ...(year ? { year:'numeric' } : {}), timeZone:'UTC' }).format(FuelData.calendarDate(date));
 }
-
-// ── Intake trend chart (Log page) ─────────────────────────────────────────────
-let intakeChart = null;
-let intakeRangeDays = 7;
-
-function setIntakeRange(days, btn) {
-  intakeRangeDays = days;
-  document.querySelectorAll('[id^="range-"]').forEach(el => {
-    el.classList.remove('active-protein');
-    el.classList.add('inactive');
-  });
-  btn.classList.remove('inactive');
-  btn.classList.add('active-protein');
-  renderIntakeChart();
+function trendDates(start, end) {
+  if (start === end) return trendDate(start, true);
+  return trendDate(start, start.slice(0,4) !== end.slice(0,4)) + ' – ' + trendDate(end, true);
 }
-
-function chartGoalValues(days, key) {
-  const history = goals.goalHistory ?? [];
-  return days.map(day => FuelData.goalReference(history, [day.date], key).value);
+function setTrendRange(range) {
+  if (!trendRanges.includes(range) || trendRange === range) return;
+  trendRange = range; trendEnd = null; trendFutureEnds = [];
+  renderTrends();
 }
-
-function renderIntakeChart() {
-  const canvas = document.getElementById('intakeChart');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const data = getDailyTotals(intakeRangeDays);
-  const labels = data.map(d => isToday(d.date) ? 'Today*' : fmtDate(d.date));
-  const hasData = data.some(d => d.protein !== null || d.calories !== null);
-
-  if (intakeChart) { intakeChart.destroy(); intakeChart = null; }
-
-  if (!hasData) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)';
-    ctx.font = '13px DM Sans, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Log food to see your trend', canvas.width / 2, 90);
+function returnLatestTrend() {
+  trendEnd = null; trendFutureEnds = []; renderTrends();
+}
+function stepTrendPeriod(direction) {
+  if (direction === -1) {
+    const selection = FuelData.chartRange(trendRange, trendEnd ?? todayKey(), todayKey());
+    const previous = FuelData.shiftDate(selection.start, -1);
+    if (!FuelData.validLogDate(previous, todayKey())) return;
+    // Store the original anchor so Next reverses month-end clamping exactly.
+    trendFutureEnds.push(trendEnd);
+    trendEnd = previous;
+  } else if (direction === 1 && trendFutureEnds.length) {
+    trendEnd = trendFutureEnds.pop();
+  } else return;
+  renderTrends();
+}
+function trendBuckets(metric) { return metric === 'weight' ? trendData.weight : trendData.intake; }
+function trendValue(metric, bucket) { return metric === 'weight' ? bucket.value : bucket[metric].value; }
+function trendGoal(metric, bucket) { return metric === 'weight' ? bucket.goal.value : bucket.goals[metric].value; }
+function trendFormat(metric, value) {
+  if (value === null) return '—';
+  return formatAmount(value, trendMeta[metric].digits) + ' ' + trendMeta[metric].unit;
+}
+function trendCoverage(metric, bucket) {
+  if (metric === 'weight') {
+    if (!trendData.weightDataAvailable) return 'Weight data could not be read.';
+    return bucket.measurementCount + ' weigh-in' + (bucket.measurementCount === 1 ? '' : 's') + ' · ' +
+      bucket.measuredDays + ' of ' + bucket.eligibleDays + ' days measured';
+  }
+  const stats = bucket[metric];
+  return stats.knownDays + ' of ' + bucket.eligibleDays + ' days with known ' + metric +
+    ' · ' + bucket.loggedDays + ' logged' +
+    (stats.unknownDays ? ' · ' + stats.unknownDays + ' with unknown values' : '') +
+    (bucket.unreadableDays ? ' · ' + bucket.unreadableDays + ' unreadable' : '');
+}
+function trendBucketLabel(bucket, granularity, markToday) {
+  const label = granularity === 'month' ?
+    new Intl.DateTimeFormat('en-US', {month:'short',year:'2-digit',timeZone:'UTC'}).format(FuelData.calendarDate(bucket.start)) :
+    fmtDate(bucket.start);
+  return label + (markToday && bucket.containsToday ? '*' : '');
+}
+function trendValueText(metric, bucket) {
+  const value = trendValue(metric, bucket);
+  if (value !== null) return trendFormat(metric, value);
+  if (metric === 'weight') return trendData.weightDataAvailable ? 'No weigh-in' : 'Unavailable';
+  if (bucket.unreadableDays === bucket.eligibleDays) return 'Unavailable';
+  return bucket.loggedDays ? 'Unknown' : bucket.unreadableDays ? 'No known data' : 'No log';
+}
+function inspectTrend(metric, index, fromList = false) {
+  if (!trendMetrics.includes(metric) || !trendData || !Number.isInteger(index)) return;
+  const b = trendBuckets(metric)[index];
+  if (!b) return;
+  const el = trendEl(metric, 'inspect');
+  const value = trendValue(metric, b), goal = trendGoal(metric, b);
+  const range = trendDates(b.start,b.end);
+  const granularity = metric === 'weight' ? trendData.weightGranularity : trendData.intakeGranularity;
+  const notes = [];
+  if (b.partialPeriod) notes.push('Partial ' + granularity + ' · covers only the dates shown.');
+  if (b.containsToday && metric !== 'weight') notes.push('Includes today; intake may be incomplete.');
+  if (metric === 'weight' && b.rolling) {
+    notes.push('7-day rolling average: ' + trendFormat(metric,b.rolling.value) + ' · ' +
+      b.rolling.measurementCount + ' weigh-ins across ' + b.rolling.measuredDays + ' of 7 days (' +
+      trendDates(b.rolling.start,b.rolling.end) + ').');
+    if (b.measurementCount > 1) notes.push('Recorded weigh-ins: ' + b.measurements.map(m=>trendFormat(metric,m.weight)).join(', ') + '.');
+  }
+  if (goal !== null) {
+    notes.push('Recorded target: ' + trendFormat(metric,goal) + (metric === 'weight' ? '' : '/day') +
+      (value === null ? '' : ' · ' + (value === goal ? 'at target' : trendFormat(metric,Math.abs(value-goal)) + (value < goal ? ' below' : ' above'))));
+  } else notes.push('No single recorded target for these dates.');
+  const qualifier = metric === 'weight' ? (b.measurementCount > 1 || granularity !== 'day' ? 'Mean weight' : 'Weigh-in') :
+    granularity === 'day' ? 'Daily total' : 'Average per logged day with known values';
+  el.innerHTML = '<strong>' + escapeHTML(range) + '</strong><strong>' + escapeHTML(qualifier + ': ' + trendValueText(metric,b)) + '</strong>' +
+    '<p>' + escapeHTML(trendCoverage(metric,b)) + '</p>' + notes.map(n=>'<p>'+escapeHTML(n)+'</p>').join('') +
+    (metric !== 'weight' && granularity === 'day' ? '<button class="btn-ghost" type="button" onclick="openTrendDay(\'' + b.start + '\')">Open daily log</button>' : '') +
+    '<button class="btn-ghost" type="button" onclick="closeTrendInspect(\'' + metric + '\')">Close</button>';
+  el.hidden = false;
+  if (fromList) el.scrollIntoView?.({block:'nearest'});
+}
+function closeTrendInspect(metric) {
+  if (trendMetrics.includes(metric)) trendEl(metric,'inspect').hidden = true;
+}
+function openTrendDay(date) {
+  if (!FuelData.validLogDate(date,todayKey())) return;
+  selectLogDate(date); // if an edit blocks day navigation, Today shows its existing error.
+  switchSection('log',document.getElementById('nav-log'));
+}
+function openWeightLog() {
+  const el = document.getElementById('weight-management');
+  el.open = true; el.scrollIntoView?.({block:'start'});
+}
+function destroyTrendCharts() {
+  for (const metric of trendMetrics) {
+    if (trendCharts[metric]) trendCharts[metric].destroy();
+    delete trendCharts[metric];
+  }
+}
+function renderTrendMetric(metric) {
+  const meta = trendMeta[metric], weight = metric === 'weight';
+  const buckets = trendBuckets(metric);
+  const granularity = weight ? trendData.weightGranularity : trendData.intakeGranularity;
+  const summary = weight ? trendData.summary.weight : trendData.summary.intake;
+  const value = weight ? summary.value : summary[metric].value;
+  const knownTarget = buckets.some(b=>trendGoal(metric,b) !== null);
+  const rolling = weight && granularity === 'day';
+  const hasZero = !weight && buckets.some(b=>trendValue(metric,b) === 0);
+  const hasData = buckets.some(b=>trendValue(metric,b) !== null || (rolling && b.rolling.value !== null));
+  const status = trendEl(metric,'status'), plot = trendEl(metric,'plot');
+  trendEl(metric,'stat').innerHTML = escapeHTML(value === null ? '—' : formatAmount(value,meta.digits)) +
+    ' <small>' + escapeHTML(weight ? 'lb · mean of weigh-ins' : meta.unit + '/day · average') + '</small>';
+  trendEl(metric,'coverage').textContent = trendCoverage(metric,summary);
+  const marker = (kind,label) => '<span><i class="legend-mark ' + kind + '" style="color:var(--' + meta.color + ')"></i>' + label + '</span>';
+  const legend = [
+    marker(weight ? 'dot' : '',weight ? (rolling ? 'Weigh-in' : 'Mean weight') : (granularity === 'day' ? 'Daily total' : 'Daily average')),
+    ...(rolling ? [marker('','7-day rolling average')] : []),
+    ...(knownTarget ? [marker('dash','Recorded target')] : []),
+    ...(hasZero ? [marker('dot','Recorded zero')] : [])
+  ];
+  trendEl(metric,'legend').innerHTML = legend.join('');
+  trendEl(metric,'inspect').hidden = true;
+  trendEl(metric,'rows').innerHTML = buckets.map((b,i) =>
+    '<button type="button" class="trend-row" onclick="inspectTrend(\'' + metric + '\',' + i + ',true)">' +
+      '<span>' + escapeHTML(trendDates(b.start,b.end)) + '<small>' +
+      escapeHTML(trendCoverage(metric,b)) + '</small></span><span class="trend-row-value">' +
+      escapeHTML(trendValueText(metric,b)) + '</span></button>').join('');
+  if (trendCharts[metric]) { trendCharts[metric].destroy(); delete trendCharts[metric]; }
+  // No chart library? Data list and drill-down still work, including all empty periods.
+  if (!hasData || typeof Chart === 'undefined') {
+    plot.hidden = true; status.hidden = false;
+    status.textContent = !hasData ?
+      (weight ? (trendData.weightDataAvailable ? 'No weigh-ins or rolling averages in this period.' : 'Weight data unavailable.') :
+        'No known ' + metric + ' totals in this period.') : 'Chart unavailable. Exact values are available in View data.';
+    trendEl(metric,'legend').hidden = true;
     return;
   }
-
-  const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-  const tickColor = isDark ? '#6a6a64' : '#9e9e99';
-
-  const datasets = [
-    {
-      label: 'Protein (g)',
-      data: data.map(d => d.protein),
-      borderColor: isDark ? '#2bc492' : '#1D9E75',
-      backgroundColor: 'transparent',
-      borderWidth: 2, pointRadius: 3,
-      pointBackgroundColor: isDark ? '#2bc492' : '#1D9E75',
-      tension: 0.35, yAxisID: 'yProtein', spanGaps: false
-    },
-    {
-      label: 'Calories',
-      data: data.map(d => d.calories),
-      borderColor: isDark ? '#5498e8' : '#2874c8',
-      backgroundColor: 'transparent',
-      borderWidth: 2, pointRadius: 3,
-      pointBackgroundColor: isDark ? '#5498e8' : '#2874c8',
-      tension: 0.35, yAxisID: 'yCalories', spanGaps: false
-    }
-  ];
-
-  if (chartGoalValues(data, "protein").some(v => v !== null)) datasets.push({
-    label: 'Recorded protein target',
-    data: chartGoalValues(data, "protein"),
-    borderColor: isDark ? 'rgba(43,196,146,0.45)' : 'rgba(29,158,117,0.45)',
-    borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0,
-    yAxisID: 'yProtein', spanGaps: false, stepped: 'before'
-  });
-  if (chartGoalValues(data, "calories").some(v => v !== null)) datasets.push({
-    label: 'Recorded calorie target',
-    data: chartGoalValues(data, "calories"),
-    borderColor: isDark ? 'rgba(84,152,232,0.45)' : 'rgba(40,116,200,0.45)',
-    borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0,
-    yAxisID: 'yCalories', spanGaps: false, stepped: 'before'
-  });
-
-  if (typeof Chart === 'undefined') { ctx.fillStyle = isDark ? '#f0efe9' : '#1a1a18'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Chart unavailable offline', canvas.width / 2, 80); return; }
-  intakeChart = new Chart(ctx, {
-    type: 'line',
-    data: { labels, datasets },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 10, family: 'DM Mono' }, maxTicksLimit: intakeRangeDays <= 7 ? 7 : intakeRangeDays <= 30 ? 8 : 6 } },
-        yProtein: {
-          position: 'left', grid: { color: gridColor },
-          ticks: { color: isDark ? '#2bc492' : '#1D9E75', font: { size: 10, family: 'DM Mono' }, maxTicksLimit: 5 },
-          title: { display: true, text: 'g', color: isDark ? '#2bc492' : '#1D9E75', font: { size: 10 } },
-          grace: '10%'
-        },
-        yCalories: {
-          position: 'right', grid: { drawOnChartArea: false },
-          ticks: { color: isDark ? '#5498e8' : '#2874c8', font: { size: 10, family: 'DM Mono' }, maxTicksLimit: 5 },
-          title: { display: true, text: 'cal', color: isDark ? '#5498e8' : '#2874c8', font: { size: 10 } },
-          grace: '10%'
-        }
+  plot.hidden = false; status.hidden = true; trendEl(metric,'legend').hidden = false;
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const color = dark ? meta.dark : meta.light;
+  const labels = buckets.map(b=>trendBucketLabel(b,granularity,!weight));
+  const datasets = [];
+  if (!weight) {
+    datasets.push({type:'bar',label:meta.title,data:buckets.map(b=>trendValue(metric,b)),
+      backgroundColor:buckets.map(b=>color + (b.containsToday ? '66' : 'cc')),
+      borderColor:color,borderWidth:buckets.map(b=>b.containsToday?1.5:0),borderRadius:3,
+      maxBarThickness:36,categoryPercentage:.85,barPercentage:.85,order:3});
+    if (hasZero) datasets.push({type:'line',label:'Recorded zero',data:buckets.map(b=>trendValue(metric,b)===0?0:null),
+      showLine:false,pointRadius:3,pointBackgroundColor:color,pointBorderColor:color,order:1});
+  } else if (rolling) {
+    datasets.push({type:'line',label:'7-day rolling average',data:buckets.map(b=>b.rolling.value),
+      borderColor:color,borderWidth:2,tension:0,spanGaps:false,
+      pointRadius:buckets.map((b,i)=>b.rolling.value !== null && (buckets[i-1]?.rolling.value ?? null) === null && (buckets[i+1]?.rolling.value ?? null) === null ? 3 : 0),pointHitRadius:12,fill:false,order:2});
+    datasets.push({type:'line',label:'Weigh-in',
+      data:buckets.flatMap((b,i)=>b.measurements.map(m=>({x:labels[i],y:m.weight}))),
+      showLine:false,pointRadius:4,pointHoverRadius:6,pointBackgroundColor:color,pointBorderColor:color,order:0});
+  } else {
+    datasets.push({type:'line',label:'Mean weight',data:buckets.map(b=>b.value),
+      borderColor:color,pointBackgroundColor:color,borderWidth:2,pointRadius:4,tension:0,spanGaps:false,fill:false,order:1});
+  }
+  if (knownTarget) datasets.push({type:'line',label:'Recorded target',data:buckets.map(b=>trendGoal(metric,b)),
+    borderColor:color,borderDash:[5,4],borderWidth:1.5,pointRadius:2,pointBackgroundColor:color,
+    tension:0,stepped:'after',spanGaps:false,fill:false,order:0});
+  const tick = dark ? '#b0b0a9' : '#6b6b66';
+  const grid = dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.08)';
+  try {
+    trendCharts[metric] = new Chart(document.getElementById(metric+'Chart').getContext('2d'), {
+    type:weight?'line':'bar',data:{labels,datasets},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      interaction:{mode:'nearest',intersect:false,axis:'x'},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      // A tap anywhere in the plot selects the closest date, including null and zero.
+      onClick(event,active,chart) {
+        if (!chart.chartArea || event.x == null || event.y == null ||
+          event.x < chart.chartArea.left || event.x > chart.chartArea.right ||
+          event.y < chart.chartArea.top || event.y > chart.chartArea.bottom) return;
+        const index = Math.round(chart.scales.x.getValueForPixel(event.x));
+        inspectTrend(metric,Math.max(0,Math.min(buckets.length-1,index)));
+      },
+      scales:{
+        x:{type:'category',offset:true,grid:{display:false},ticks:{color:tick,font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:buckets.length<=7?7:5}},
+        y:{beginAtZero:!weight,grace:weight?'8%':0,grid:{color:grid},title:{display:true,text:meta.unit+(weight||granularity==='day'?'':'/day'),color:tick,font:{size:11}},
+          ticks:{color:tick,font:{size:10},maxTicksLimit:5}}
       }
     }
-  });
+    });
+  } catch {
+    plot.hidden = true; status.hidden = false; trendEl(metric,'legend').hidden = true;
+    status.textContent = 'Chart could not be drawn. Exact values are available in View data.';
+  }
+}
+function renderTrends() {
+  if (trendEnd !== null && trendEnd >= todayKey()) { trendEnd = null; trendFutureEnds = []; }
+  trendData = getTrendData(trendRange,trendEnd ?? todayKey());
+  for (const range of trendRanges) document.getElementById('trend-range-'+range).setAttribute('aria-pressed',String(trendRange===range));
+  document.getElementById('trend-period-label').textContent = trendDates(trendData.start,trendData.end);
+  document.getElementById('trend-next').disabled = trendFutureEnds.length === 0;
+  document.getElementById('trend-latest').hidden = trendEnd === null;
+  const unit = {day:'Daily totals',week:'Weekly daily averages',month:'Monthly daily averages'}[trendData.intakeGranularity];
+  document.getElementById('trend-explainer').textContent = unit + ' for days with known values. Blank intake periods are unknown or unlogged.' +
+    (trendData.containsToday ? ' * Includes today, which may be incomplete.' : '') + ' Tap a chart or open View data to inspect.';
+  for (const metric of trendMetrics) renderTrendMetric(metric);
 }
 
-// ── Overview chart (Goals page) ───────────────────────────────────────────────
-let overviewChart = null;
-let overviewRangeDays = 7;
-
-function setOverviewRange(days, btn) {
-  overviewRangeDays = days;
-  document.querySelectorAll('[id^="orange-"]').forEach(el => {
-    el.classList.remove('active-protein');
-    el.classList.add('inactive');
-  });
-  btn.classList.remove('inactive');
-  btn.classList.add('active-protein');
-  renderOverviewChart();
-}
-
-function renderOverviewChart() {
-  const canvas = document.getElementById('overviewChart');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const dailyData = getDailyTotals(overviewRangeDays);
-  const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-  const tickColor = isDark ? '#6a6a64' : '#9e9e99';
-
-  const weightMap = {};
-  weightLog.forEach(w => { weightMap[w.date] = w.weight; });
-
-  const labels = dailyData.map(d => isToday(d.date) ? 'Today*' : fmtDate(d.date));
-  const hasAny = dailyData.some(d => d.protein !== null || d.calories !== null) || weightLog.length > 0;
-
-  if (overviewChart) { overviewChart.destroy(); overviewChart = null; }
-
-  if (!hasAny) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)';
-    ctx.font = '13px DM Sans, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('No data yet — start logging!', canvas.width / 2, 100);
-    return;
-  }
-
-  const scales = { x: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 10, family: 'DM Mono' }, maxTicksLimit: overviewRangeDays <= 7 ? 7 : overviewRangeDays <= 30 ? 8 : 6 } } };
-  const datasets = [];
-
-  if (pillVisible.protein) {
-    datasets.push({ label: 'Protein (g)', data: dailyData.map(d => d.protein), borderColor: isDark ? '#2bc492' : '#1D9E75', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 3, pointBackgroundColor: isDark ? '#2bc492' : '#1D9E75', tension: 0.35, spanGaps: false, yAxisID: 'yLeft' });
-    if (chartGoalValues(dailyData, 'protein').some(v => v !== null)) datasets.push({ label: 'Recorded protein target', data: chartGoalValues(dailyData, 'protein'), borderColor: isDark ? 'rgba(43,196,146,0.4)' : 'rgba(29,158,117,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: false, stepped: 'before', yAxisID: 'yLeft' });
-    scales.yLeft = { position: 'left', grid: { color: gridColor }, ticks: { color: isDark ? '#2bc492' : '#1D9E75', font: { size: 10, family: 'DM Mono' }, maxTicksLimit: 5 }, grace: '10%' };
-  }
-
-  if (pillVisible.calories) {
-    const axisId = pillVisible.protein ? 'yRight' : 'yLeft';
-    datasets.push({ label: 'Calories', data: dailyData.map(d => d.calories), borderColor: isDark ? '#5498e8' : '#2874c8', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 3, pointBackgroundColor: isDark ? '#5498e8' : '#2874c8', tension: 0.35, spanGaps: false, yAxisID: axisId });
-    if (chartGoalValues(dailyData, 'calories').some(v => v !== null)) datasets.push({ label: 'Recorded calorie target', data: chartGoalValues(dailyData, 'calories'), borderColor: isDark ? 'rgba(84,152,232,0.4)' : 'rgba(40,116,200,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: false, stepped: 'before', yAxisID: axisId });
-    const calAxis = { grid: { color: pillVisible.protein ? 'transparent' : gridColor, drawOnChartArea: !pillVisible.protein }, ticks: { color: isDark ? '#5498e8' : '#2874c8', font: { size: 10, family: 'DM Mono' }, maxTicksLimit: 5 }, grace: '10%' };
-    if (pillVisible.protein) { calAxis.position = 'right'; scales.yRight = calAxis; } else { calAxis.position = 'left'; scales.yLeft = calAxis; }
-  }
-
-  if (pillVisible.weight) {
-    const weightData = dailyData.map(d => weightMap[d.date] != null ? weightMap[d.date] : null);
-    const wAxisId = (!pillVisible.protein && !pillVisible.calories) ? 'yLeft' : 'yWeight';
-    datasets.push({ label: 'Weight (lbs)', data: weightData, borderColor: isDark ? '#e09a2a' : '#b87314', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 3, pointBackgroundColor: isDark ? '#e09a2a' : '#b87314', tension: 0.35, spanGaps: true, yAxisID: wAxisId });
-    if (chartGoalValues(dailyData, 'weight').some(v => v !== null)) datasets.push({ label: 'Recorded weight target', data: chartGoalValues(dailyData, 'weight'), borderColor: isDark ? 'rgba(224,154,42,0.4)' : 'rgba(184,115,20,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: false, stepped: 'before', yAxisID: wAxisId });
-    const wAxis = { ticks: { color: isDark ? '#e09a2a' : '#b87314', font: { size: 10, family: 'DM Mono' }, maxTicksLimit: 5 }, grid: { color: gridColor, drawOnChartArea: !pillVisible.protein && !pillVisible.calories }, grace: '10%' };
-    if (!pillVisible.protein && !pillVisible.calories) { wAxis.position = 'left'; scales.yLeft = wAxis; } else { wAxis.position = 'right'; scales.yWeight = wAxis; }
-  }
-
-  if (!datasets.length) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)';
-    ctx.font = '13px DM Sans, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Select a metric above', canvas.width / 2, 100);
-    return;
-  }
-
-  if (typeof Chart === 'undefined') { ctx.fillStyle = isDark ? '#f0efe9' : '#1a1a18'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Chart unavailable offline', canvas.width / 2, 80); return; }
-  overviewChart = new Chart(ctx, {
-    type: 'line', data: { labels, datasets },
-    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false } }, scales }
-  });
-}
-
-function togglePill(metric) {
-  pillVisible[metric] = !pillVisible[metric];
-  const pill = document.getElementById('pill-' + metric);
-  if (pillVisible[metric]) { pill.classList.remove('inactive'); pill.classList.add('active-' + metric); }
-  else { pill.classList.remove('active-' + metric); pill.classList.add('inactive'); }
-  renderOverviewChart();
-}
-
-// ── Weight ────────────────────────────────────────────────────────────────────
-let weightRangeDays = 7;
-
-function setWeightRange(days, btn) {
-  weightRangeDays = days;
-  document.querySelectorAll('[id^="wrange-"]').forEach(el => {
-    el.classList.remove('active-protein');
-    el.classList.add('inactive');
-  });
-  btn.classList.remove('inactive');
-  btn.classList.add('active-protein');
-  renderWeightChart();
-}
-
+// ── Weight history ──────────────────────────────────────────────────────────
 function renderWeightList() {
   const el = document.getElementById('weight-list-card');
   if (!weightLog.length) { el.innerHTML = '<div class="weight-item"><div class="empty-state">No entries yet</div></div>'; return; }
@@ -1486,78 +1538,6 @@ function renderWeightList() {
       <span class="weight-val">${w.weight.toFixed(1)} lbs</span>
       <span class="weight-date">${fmtFull(w.date)}</span>
     </div>`).join('');
-}
-
-let weightChart = null;
-function renderWeightChart() {
-  const canvas = document.getElementById('weightChart');
-  const ctx = canvas.getContext('2d');
-  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-  // Build a full date grid for the selected range, null where no entry exists
-  const weightMap = {};
-  weightLog.forEach(w => { weightMap[w.date] = w.weight; });
-  const grid = FuelData.dateRange(todayKey(), weightRangeDays).map(date => ({
-    date, weight: weightMap[date] != null ? weightMap[date] : null
-  }));
-
-  const hasData = grid.some(g => g.weight !== null);
-  if (weightChart) { weightChart.destroy(); weightChart = null; }
-
-  if (!hasData) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)';
-    ctx.font = '13px DM Sans, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('No weight entries in this period', canvas.width / 2, 80);
-    return;
-  }
-
-  const maxTicks = weightRangeDays <= 7 ? 7 : weightRangeDays <= 30 ? 8 : 6;
-  const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-  const tickColor = isDark ? '#6a6a64' : '#9e9e99';
-
-  const nonNullCount = grid.filter(g => g.weight !== null).length;
-  const datasets = [{
-    data: grid.map(g => g.weight),
-    borderColor: isDark ? '#2bc492' : '#1D9E75',
-    backgroundColor: 'transparent',
-    borderWidth: 2,
-    pointRadius: grid.map(g => g.weight !== null ? (nonNullCount === 1 ? 5 : 3) : 0),
-    pointBackgroundColor: isDark ? '#2bc492' : '#1D9E75',
-    tension: 0.35,
-    fill: false,
-    spanGaps: true
-  }];
-
-  if (chartGoalValues(grid, "weight").some(v => v !== null)) {
-    datasets.push({
-      label: "Recorded weight target",
-      data: chartGoalValues(grid, "weight"),
-      borderColor: isDark ? 'rgba(43,196,146,0.45)' : 'rgba(29,158,117,0.45)',
-      backgroundColor: 'transparent',
-      borderWidth: 1.5,
-      borderDash: [5, 4],
-      pointRadius: 0,
-      fill: false,
-      spanGaps: false, stepped: 'before'
-    });
-  }
-
-  if (typeof Chart === 'undefined') { ctx.fillStyle = isDark ? '#f0efe9' : '#1a1a18'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Chart unavailable offline', canvas.width / 2, 80); return; }
-  weightChart = new Chart(ctx, {
-    type: 'line',
-    data: { labels: grid.map(g => fmtDate(g.date)), datasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11, family: 'DM Mono' }, maxTicksLimit: maxTicks } },
-        y: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11, family: 'DM Mono' } }, grace: '10%' }
-      }
-    }
-  });
 }
 
 function addWeight() {
@@ -1574,7 +1554,7 @@ function addWeight() {
   if (!save('fl_weight', next)) { fieldError('weight', 'Weight was not saved. Try again.'); return; }
   weightLog = next;
   document.getElementById('weight-input').value = '';
-  renderWeightList(); renderWeightChart(); renderMetrics();
+  renderWeightList(); renderMetrics(); renderVisibleCharts();
 }
 
 // ── Goals ─────────────────────────────────────────────────────────────────────
@@ -1610,23 +1590,12 @@ function saveGoals() {
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 let currentSection = 'log';
-let currentTrend = 'intake';
 function renderVisibleCharts() {
-  if (currentSection !== 'trends') return;
-  if (currentTrend === 'weight') renderWeightChart();
-  else { renderIntakeChart(); renderOverviewChart(); }
-}
-function switchTrend(name) {
-  if (name !== 'intake' && name !== 'weight') return;
-  currentTrend = name;
-  for (const view of ['intake', 'weight']) {
-    document.getElementById('trend-' + view).hidden = view !== name;
-    document.getElementById('trend-' + view + '-tab').setAttribute('aria-pressed', String(view === name));
-  }
-  renderVisibleCharts();
+  if (currentSection === 'trends') renderTrends();
 }
 function switchSection(name, btn) {
   if (!['log', 'trends', 'goals'].includes(name)) return;
+  if (currentSection === 'trends' && name !== 'trends') destroyTrendCharts();
   currentSection = name;
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -1639,7 +1608,7 @@ function switchSection(name, btn) {
   document.body.classList?.toggle('has-undo', name === 'log' && !formElement('food-undo').hidden);
   refreshToday();
   if (name === 'goals') loadGoalsForm();
-  if (name === 'trends') renderVisibleCharts();
+  if (name === 'trends') { weightLog = load('fl_weight', []); renderWeightList(); renderMetrics(); renderVisibleCharts(); }
   window.scrollTo(0, 0);
 }
 
