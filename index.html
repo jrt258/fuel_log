@@ -68,7 +68,9 @@
     }
   }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html { height: 100%; }
+  /* Suppress double-tap zoom without disabling panning or accessible pinch zoom. */
+  html { height: 100%; touch-action: manipulation; }
+  body, button, summary, input { touch-action: manipulation; }
   body {
     font-family: 'DM Sans', sans-serif;
     background: var(--bg);
@@ -563,40 +565,42 @@
   .quick-heading { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; color: var(--text); font-size: 14px; font-weight: 600; }
   .quick-heading small { font-size: 11px; font-weight: 400; color: var(--text2); }
   .quick-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
-  .quick-card { flex: 0 0 166px; min-width: 0; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); scroll-snap-align: start; }
-  .quick-add { width: 100%; min-height: 57px; padding: 10px; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; display: flex; gap: 7px; align-items: center; }
-  .quick-add > span:first-child { min-width: 0; flex: 1; }
-  .quick-name { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-  .quick-macros { display: block; font-size: 11px; color: var(--text2); margin-top: 3px; }
-  .quick-plus { color: var(--green-text); font-size: 22px; }
-  .quick-tools { display: flex; border-top: 1px solid var(--border); }
-  .quick-tools button { flex: 1; min-height: 44px; border: 0; background: transparent; color: var(--text2); font: 500 12px 'DM Sans',sans-serif; cursor: pointer; }
-  .quick-tools button + button { flex: 0 0 44px; border-left: 1px solid var(--border); font-size: 20px; }
+  .quick-card { flex: 0 0 172px; min-width: 0; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); scroll-snap-align: start; display: grid; grid-template-rows: 1fr auto; --quick-action-width: 44px; }
+  .quick-add, .quick-tools { display: grid; grid-template-columns: minmax(0, 1fr) var(--quick-action-width); }
+  .quick-add { width: 100%; padding: 0; border: 0; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; align-items: stretch; border-radius: 12px 12px 0 0; }
+  .quick-content { min-width: 0; padding: 9px 4px 9px 10px; }
+  .quick-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 2.5em; line-height: 1.25; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .quick-macros { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 2.6em; line-height: 1.3; font-size: 11px; color: var(--text2); margin-top: 3px; overflow-wrap: anywhere; }
+  .quick-plus { display: grid; place-items: center; color: var(--green-text); }
+  .quick-plus svg { width: 30px; height: 30px; }
+  .quick-tools { border-top: 1px solid var(--border); }
+  .quick-tools button { min-height: 44px; min-width: 0; border: 0; background: transparent; color: var(--text2); font: 500 12px 'DM Sans',sans-serif; cursor: pointer; border-radius: 0 0 0 12px; }
+  .quick-tools button + button { border-left: 1px solid var(--border); font-size: 20px; border-radius: 0 0 12px 0; }
+  .quick-add:active, .quick-tools button:active { background: var(--surface2); }
   .quick-tools button[aria-pressed="true"] { color: var(--amber-text); }
   .quick-empty { font-size: 12px; color: var(--text2); margin-bottom: 10px; }
   .food-edit-name { background: transparent; border: 0; padding: 0; min-height: 44px; text-align: left; font: inherit; color: inherit; width: 100%; cursor: pointer; }
   .food-entry { border-bottom: 1px solid var(--border); }
   .food-entry:last-child { border-bottom: 0; }
   .food-entry .food-item { border: 0; }
-  .food-actions { padding: 0 14px 9px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .food-actions button { min-height: 44px; font-size: 12px; }
+  .food-actions { padding: 0 14px 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .food-actions button { min-height: 44px; font-size: 12px; flex: 1 0 auto; }
   .food-actions button:last-child { color: var(--red-text); }
-  .food-entry details summary { min-height: 44px; min-width: 44px; display: grid; place-items: center; cursor: pointer; list-style: none; font-size: 21px; color: var(--text2); }
-  .food-entry details summary::-webkit-details-marker { display: none; }
-  .food-entry details[open] { width: 100%; }
-  .food-item { flex-wrap: wrap; }
-  .food-item > .entry-main { flex: 1; }
-  .food-entry details:not([open]) { flex: 0 0 44px; }
-  .food-entry details[open] summary { width: 44px; margin-left: auto; }
+  .food-item > .entry-main { flex: 1; min-width: 0; }
+  .food-menu-toggle { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; border: 0; border-radius: 9px; background: transparent; color: var(--text2); }
+  .food-menu-toggle svg { width: 22px; height: 22px; }
+  .food-menu-toggle[aria-expanded="true"], .food-menu-toggle:active { background: var(--surface2); color: var(--text); }
   .quantity-input { text-align: center; min-width: 0; border: 0 !important; background: transparent !important; font-family: 'DM Mono', monospace !important; }
   .portion-preview { background: var(--surface2); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--text2); line-height: 1.5; }
   .form-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
   .form-title button { min-height: 44px; }
   .favorite-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; }
   .favorite-check input { width: 20px; height: 20px; accent-color: var(--green); }
-  .undo-bar { position: fixed; z-index: 98; bottom: calc(var(--safe-bottom) + 72px); left: 50%; transform: translateX(-50%); width: calc(100% - 24px); max-width: 456px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 13px; box-shadow: 0 4px 20px rgba(0,0,0,.15); }
+  .undo-bar { position: fixed; z-index: 98; bottom: calc(var(--safe-bottom) + 72px); left: 50%; transform: translateX(-50%); width: calc(100% - 24px); max-width: 456px; display: flex; align-items: center; gap: 5px; padding: 4px 8px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 13px; box-shadow: 0 4px 20px rgba(0,0,0,.15); }
   .undo-bar span { flex: 1; font-size: 13px; overflow-wrap: anywhere; }
-  .undo-bar button { min-height: 44px; }
+  .undo-bar button { min-height: 44px; flex-shrink: 0; }
+  .undo-bar #undo-food-button { color: var(--green-text); background: var(--green-bg); border-color: transparent; font-weight: 600; }
+  .undo-bar .undo-close { border-color: transparent; color: var(--text2); }
   body.has-undo { padding-bottom: calc(var(--safe-bottom) + 172px); }
   /* Trends: one range, three independent units, compact on a phone. */
   .trend-ranges { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; padding:4px; background:var(--surface2); border-radius:13px; margin-bottom:10px; }
@@ -695,7 +699,7 @@
   <div class="metrics-grid" id="metrics-grid" aria-live="polite"></div>
   <button class="btn-add primary-log" type="button" id="toggle-food" aria-controls="food-form-card" aria-expanded="false" onclick="toggleFoodForm()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
-    <span id="toggle-food-label">Log food</span>
+    <span id="toggle-food-label">Log New Food</span>
   </button>
   <div class="card" id="food-form-card" hidden>
     <div class="log-form">
@@ -742,7 +746,7 @@
   <div class="undo-bar" id="food-undo" hidden>
     <span id="food-notice" role="status"></span>
     <button class="btn-ghost" id="undo-food-button" onclick="undoFood()">Undo</button>
-    <button class="btn-ghost" onclick="dismissUndo()" aria-label="Dismiss">×</button>
+    <button class="btn-ghost undo-close" type="button" onclick="dismissUndo()">Close</button>
   </div>
   <div class="log-date-row">
     <span class="log-date-label">Food log</span>
@@ -971,8 +975,8 @@ function fieldError(section, message = '') {
   el.hidden = !message;
 }
 function macroText(f) {
-  return (f.protein == null ? 'Protein unknown' : escapeHTML(f.protein) + 'g protein') +
-    ' · ' + (f.calories == null ? 'Calories unknown' : escapeHTML(f.calories) + ' cal');
+  return (f.calories == null ? 'Calories unknown' : escapeHTML(f.calories) + ' kcal') +
+    ' · ' + (f.protein == null ? 'Protein unknown' : escapeHTML(f.protein) + ' g protein');
 }
 function newFoodId() {
   return globalThis.crypto?.randomUUID?.() || 'food-' + Date.now() + '-' + Math.random().toString(36).slice(2);
@@ -1028,8 +1032,9 @@ function renderQuickFoods() {
     panel.hidden = !items.length;
     document.getElementById(plural + '-list').innerHTML = items.map((r,i) => `
       <div class="quick-card">
-        <button type="button" class="quick-add" onclick="quickAdd('${kind}', ${i})" aria-label="Log one serving of ${escapeHTML(r.name)}">
-          <span><span class="quick-name">${escapeHTML(r.name)}</span><span class="quick-macros">${macroText(r)}</span></span><span class="quick-plus" aria-hidden="true">+</span>
+        <button type="button" class="quick-add" onclick="quickAdd('${kind}', ${i})" aria-label="Log one serving of ${escapeHTML(r.name)} · ${macroText(r)}">
+          <span class="quick-content"><span class="quick-name" title="${escapeHTML(r.name)}">${escapeHTML(r.name)}</span><span class="quick-macros">${macroText(r)}</span></span>
+          <span class="quick-plus" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></span>
         </button>
         <div class="quick-tools">
           <button type="button" onclick="prepareQuick('${kind}', ${i})" aria-label="Adjust serving of ${escapeHTML(r.name)}">Adjust</button>
@@ -1093,7 +1098,7 @@ function updateLogDateBadge() {
 function setFoodForm(open, focus = false) {
   document.getElementById('food-form-card').hidden = !open;
   document.getElementById('toggle-food').setAttribute('aria-expanded', String(open));
-  document.getElementById('toggle-food-label').textContent = open ? 'Hide food form' : editing ? 'Resume edit' : 'Log food';
+  document.getElementById('toggle-food-label').textContent = open ? 'Hide food form' : editing ? 'Resume edit' : 'Log New Food';
   document.getElementById('quick-foods').hidden = open;
   if (focus) document.getElementById(open ? 'food-name' : 'toggle-food').focus();
 }
@@ -1111,12 +1116,12 @@ function displayTotal(known, missing, count, digits) {
 function formatAmount(value, digits = 0) {
   return Number(value).toLocaleString('en-US', { maximumFractionDigits: digits });
 }
-function renderMetric(label, unit, color, known, missing, count, target, digits) {
+function renderMetric(label, unit, color, known, missing, count, target, digits, targetRecorded = true) {
   const hasTarget = Number.isFinite(target) && target > 0;
   const value = displayTotal(known, missing, count, digits);
   const progress = hasTarget ? Math.min(100, Math.max(0, known / target * 100)) : 0;
   const difference = target - known;
-  let detail = 'No target set';
+  let detail = targetRecorded ? 'No target set' : 'No target recorded';
   if (hasTarget) {
     if (!count) detail = 'No food logged';
     else if (missing) detail = 'Incomplete total';
@@ -1127,16 +1132,20 @@ function renderMetric(label, unit, color, known, missing, count, target, digits)
     <div class="metric-card">
       <div class="metric-label"><span class="metric-dot" style="background:var(--${color})"></span>${label}</div>
       <div class="metric-value">${value}<span class="metric-unit">${unit}</span></div>
-      <div class="metric-goal">${hasTarget ? 'of ' + formatAmount(target, digits) + ' ' + unit + (isToday(activeLogDate) ? ' target' : ' current target') : 'Daily intake'}</div>
+      <div class="metric-goal">${hasTarget ? 'of ' + formatAmount(target, digits) + ' ' + unit + ' target' : 'Daily intake'}</div>
       ${hasTarget && !missing && count ? `<div class="progress-track" role="progressbar" aria-label="${label} toward target" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress)}"><div class="progress-fill" style="width:${progress}%;background:var(--${color})"></div></div>` : ''}
       <div class="metric-difference">${detail}</div>
     </div>`;
 }
 function renderMetrics() {
   const t = getTotals();
+  // Resolve the effective goal for this calendar day. Legacy current goals remain
+  // usable today, but never imply that those targets applied to an earlier day.
+  const history = goals.goalHistory ?? [];
+  const targets = FuelData.goalAt(history, activeLogDate) ?? (isToday(activeLogDate) && !history.length ? goals : null);
   document.getElementById('metrics-grid').innerHTML =
-    renderMetric('Calories', 'kcal', 'blue', t.knownCalories, t.missingCalories, t.count, goals.calories, 0) +
-    renderMetric('Protein', 'g', 'green', t.knownProtein, t.missingProtein, t.count, goals.protein, 1) +
+    renderMetric('Calories', 'kcal', 'blue', t.knownCalories, t.missingCalories, t.count, targets?.calories, 0, targets !== null) +
+    renderMetric('Protein', 'g', 'green', t.knownProtein, t.missingProtein, t.count, targets?.protein, 1, targets !== null) +
     (t.missingProtein || t.missingCalories ? '<p class="metric-note">Some nutrition values are unknown; totals marked + are partial.</p>' : '');
   const last = weightLog.length ? weightLog[weightLog.length - 1] : null;
   document.getElementById('weight-summary').innerHTML = `
@@ -1148,7 +1157,26 @@ function renderMetrics() {
 // ── Food log, portions, editing and undo ──────────────────────────────────────
 let editing = null;
 let undoAction = null;
+let openFoodMenuIndex = null;
+function closeFoodMenu(restoreFocus = false) {
+  if (openFoodMenuIndex === null) return;
+  document.getElementById('food-actions-' + openFoodMenuIndex).hidden = true;
+  const button = document.getElementById('food-menu-' + openFoodMenuIndex);
+  button.setAttribute('aria-expanded', 'false');
+  openFoodMenuIndex = null;
+  if (restoreFocus) button.focus();
+}
+function toggleFoodMenu(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= foodLog.length) return;
+  const wasOpen = openFoodMenuIndex === index;
+  closeFoodMenu();
+  if (wasOpen) return;
+  document.getElementById('food-actions-' + index).hidden = false;
+  document.getElementById('food-menu-' + index).setAttribute('aria-expanded', 'true');
+  openFoodMenuIndex = index;
+}
 function renderFoodList() {
+  closeFoodMenu();
   const el = document.getElementById('food-list-card');
   updateLogDateBadge();
   if (!foodLog.length) {
@@ -1162,14 +1190,15 @@ function renderFoodList() {
           <span class="food-name" style="display:block">${escapeHTML(f.name)}${f.qty && f.qty !== 1 ? ` <span style="font-size:12px;color:var(--text2);font-weight:400;">×${f.qty}</span>` : ''}</span>
           <span class="food-macros" style="display:block">${macroText(f)}</span>
         </button></div>
-        <details><summary aria-label="More actions for ${escapeHTML(f.name)}">⋯</summary>
-          <div class="food-actions">
-            <button class="btn-ghost" type="button" data-edit-id="${escapeHTML(f.id)}">Edit</button>
-            <button class="btn-ghost" type="button" data-repeat-id="${escapeHTML(f.id)}">${isToday(activeLogDate) ? 'Repeat' : 'Repeat today'}</button>
-            <button class="btn-ghost" type="button" data-favorite-id="${escapeHTML(f.id)}">Favorite</button>
-            <button class="btn-ghost" type="button" data-food-id="${escapeHTML(f.id)}">Remove</button>
-          </div>
-        </details>
+        <button class="food-menu-toggle" id="food-menu-${i}" type="button" aria-label="More actions for ${escapeHTML(f.name)}" aria-expanded="false" aria-controls="food-actions-${i}" onclick="toggleFoodMenu(${i})">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+      </div>
+      <div class="food-actions" id="food-actions-${i}" hidden>
+        <button class="btn-ghost" type="button" data-edit-id="${escapeHTML(f.id)}">Edit</button>
+        <button class="btn-ghost" type="button" data-repeat-id="${escapeHTML(f.id)}">${isToday(activeLogDate) ? 'Repeat' : 'Repeat today'}</button>
+        <button class="btn-ghost" type="button" data-favorite-id="${escapeHTML(f.id)}">Favorite</button>
+        <button class="btn-ghost" type="button" data-food-id="${escapeHTML(f.id)}">Remove</button>
       </div>
     </div>`).join('');
   el.querySelectorAll('[data-food-id]').forEach(btn => btn.addEventListener('click', () => removeFood(btn.dataset.foodId)));
@@ -1177,9 +1206,18 @@ function renderFoodList() {
   el.querySelectorAll('[data-repeat-id]').forEach(btn => btn.addEventListener('click', () => repeatFood(btn.dataset.repeatId)));
   el.querySelectorAll('[data-favorite-id]').forEach(btn => btn.addEventListener('click', () => {
     const f = foodLog.find(f => f.id === btn.dataset.favoriteId);
-    if (f && setFavorite(FuelData.templateFromEntry(f), true) && !undoAction) showNotice('Favorite saved.', null);
+    if (f && setFavorite(FuelData.templateFromEntry(f), true)) {
+      closeFoodMenu(true);
+      if (!undoAction) showNotice('Favorite saved.', null);
+    }
   }));
 }
+document.getElementById('food-list-card').addEventListener('keydown', event => {
+  if (event.key === 'Escape' && openFoodMenuIndex !== null) {
+    event.preventDefault();
+    closeFoodMenu(true);
+  }
+});
 const formElement = id => document.getElementById(id);
 function qtyValue() { return Number(formElement('qty-input').value); }
 function changeQty(delta) {
@@ -1198,7 +1236,7 @@ function updatePortionPreview() {
   try {
     const v = formValues();
     preview.textContent = 'Total: ' + (v.totalCalories == null ? 'Calories unknown' : formatAmount(v.totalCalories) + ' kcal') +
-      ' · ' + (v.totalProtein == null ? 'Protein unknown' : formatAmount(v.totalProtein, 1) + 'g protein');
+      ' · ' + (v.totalProtein == null ? 'Protein unknown' : formatAmount(v.totalProtein, 1) + ' g protein');
   } catch { preview.textContent = 'Enter nutrition values and a serving amount to preview the total.'; }
 }
 function clearFoodDraft() {
@@ -1237,6 +1275,7 @@ function prepareQuick(kind, index) {
 function editFood(id) {
   const f = getFoodLog().find(f => f.id === id);
   if (!f || !canReplaceDraft()) return;
+  closeFoodMenu();
   clearFoodDraft();
   editing = { date: activeLogDate, before: f };
   const t = FuelData.templateFromEntry(f);

@@ -1,6 +1,19 @@
 # FuelLog changelog
 
-## Phase 6 — iOS polish and data portability (pending owner review/merge)
+## Phase 7 — Mobile UI polish (pending owner review/merge)
+
+- Recent and favorite cards use equal-height two-line name/nutrition slots and a common 44px right action column, with the enlarged plus centered over the star, and no stretched blank region below the Adjust/star row. Cards are 172px wide; overflowing names are clamped while the full name remains available to assistive technology and in Adjust.
+- `touch-action: manipulation` suppresses double-tap zoom on supporting browsers without disabling pinch zoom or scrolling. Existing 16px inputs and viewport are retained. Log New Food replaces the collapsed action label.
+- More actions now opens a compact row below the entry, with a stationary three-dot button; opening another row closes the preceding one and Escape closes the active menu. The Undo notice uses an explicit Close button, tighter padding and a visually distinct Undo action. Macro text is calories first in kcal, then grams of protein.
+- Daily summaries select historical goals by the active calendar date via the existing goal history. Known targets use the same concise label as today and drive progress and target differences. No target recorded appears before history starts; an explicitly unset goal remains No target set. Legacy current targets still appear today until goal history begins. No storage schema, food records, chart aggregation or migration changes.
+
+### Verification
+
+Run `node --test tests/*.test.cjs`: 58 passed, 0 failed (53 baseline plus five new tests; expected date and unit assertions updated). The new cases check effective goals across dates, unknown and unset targets, legacy goals, mutually exclusive action rows, safe card rendering, new labels and dismissal. Static markup parse, IDs, label references, viewport and three chart canvases verified; `git diff --check` passed. Chromium and WebKit executables are missing, so no browser rendering or physical iPhone verification was performed.
+
+Manual review: test short, two-line and long food names with multiple recent/favorite cards at narrow iPhone widths in both color schemes; confirm the action column aligns, the strip scrolls, double-tap does not zoom while pinch still works, the menu does not move, Close and Undo work, and old/current date summaries use the right goals. Do not clear local data. Phase 8 remains out of scope until this PR is merged and further work is authorized.
+
+## Phase 6 — iOS polish and data portability (merged, PR #7)
 
 - Added a relative-scope standalone web app manifest, original 180px Apple touch icon and 192/512px PNG manifest icons. Improved safe-area spacing on both sides, native input color scheme, 44px controls, reduced motion and a visual-viewport-aware keyboard mode that temporarily hides fixed navigation/undo while the touch keyboard is open.
 - Added Data & backup under Goals: versioned JSON download of every known FuelLog record (food dates, weight, goals and goal history, recents and favorites), plus separately downloadable food and weight CSVs. CSV headers include dates and units; numeric zero is preserved, unknown nutrients are blank, and user text is quoted and protected against spreadsheet formula injection.
