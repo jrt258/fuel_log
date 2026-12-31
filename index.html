@@ -495,6 +495,9 @@
     padding: 2px 8px;
     border-radius: 99px;
   }
+  .feedback { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; background: var(--red-bg); color: var(--red-text); }
+  .feedback[hidden] { display: none; }
+  .field-error { color: var(--red-text); font-size: 13px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -504,6 +507,7 @@
   <span class="app-date" id="header-date"></span>
 </header>
 
+<div id="storage-feedback" class="feedback" role="alert" hidden></div>
 <div class="metrics-grid" id="metrics-grid"></div>
 
 <!-- LOG SECTION -->
@@ -530,11 +534,11 @@
       <div class="form-row">
         <div class="field">
           <span class="field-label">Protein (g)</span>
-          <input type="number" id="food-protein" placeholder="0" min="0" inputmode="decimal" />
+          <input type="number" id="food-protein" placeholder="Unknown" min="0" step="any" inputmode="decimal" />
         </div>
         <div class="field">
           <span class="field-label">Calories</span>
-          <input type="number" id="food-calories" placeholder="0" min="0" inputmode="decimal" />
+          <input type="number" id="food-calories" placeholder="Unknown" min="0" step="any" inputmode="decimal" />
         </div>
       </div>
       <div class="field">
@@ -545,6 +549,7 @@
           <button class="qty-btn" type="button" onclick="changeQty(1)">+</button>
         </div>
       </div>
+      <div class="field-error" id="food-error" role="alert" hidden></div>
       <button class="btn-add" onclick="addFood()">Add to log</button>
     </div>
   </div>
@@ -584,6 +589,7 @@
         <span class="field-label">Weight (lbs)</span>
         <input type="number" id="weight-input" placeholder="e.g. 175.5" step="0.1" inputmode="decimal" />
       </div>
+      <div class="field-error" id="weight-error" role="alert" hidden></div>
       <button class="btn-add" onclick="addWeight()">Log weight</button>
     </div>
   </div>
@@ -651,6 +657,7 @@
         <span class="field-label">Target weight (lbs)</span>
         <input type="number" id="goal-weight" placeholder="e.g. 165" step="0.1" inputmode="decimal" />
       </div>
+      <div class="field-error" id="goal-error" role="alert" hidden></div>
       <div class="save-row">
         <button class="btn-add" style="width:auto;padding:10px 24px;" onclick="saveGoals()">Save goals</button>
         <span class="saved-msg" id="saved-msg">Saved!</span>
@@ -681,17 +688,55 @@
   </button>
 </nav>
 
+<script src="fuel-data.js"></script>
 <script>
 // ── Helpers ──────────────────────────────────────────────────────────────────
-const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const todayKey = () => FuelData.localDateKey();
 const fmtDate = d => { const [, m, day] = d.split('-'); return `${parseInt(m)}/${parseInt(day)}`; };
 const fmtFull = d => { const [, m, day] = d.split('-'); const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return `${months[parseInt(m)-1]} ${parseInt(day)}`; };
 const isToday = d => d === todayKey();
-
-function load(key, def) {
-  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch { return def; }
+const escapeHTML = FuelData.escapeHTML;
+const storageErrors = new Map();
+function storageFeedback(key, message) {
+  if (message) storageErrors.set(key, message); else storageErrors.delete(key);
+  const el = document.getElementById('storage-feedback');
+  el.textContent = [...new Set(storageErrors.values())].join(' ');
+  el.hidden = !storageErrors.size;
 }
-function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
+function load(key, def) {
+  try {
+    const result = FuelData.read(localStorage, key, def);
+    // A successful read does not resolve a previous write failure.
+    if (storageErrors.get(key)?.startsWith('Could not read')) storageFeedback(key, '');
+    return result;
+  } catch {
+    storageFeedback(key, 'Could not read some saved data. It has not been overwritten; reload or check browser storage.');
+    return def;
+  }
+}
+function save(key, val) {
+  if (storageErrors.get(key)?.startsWith('Could not read')) return false;
+  try {
+    FuelData.write(localStorage, key, val);
+    storageFeedback(key, '');
+    return true;
+  } catch {
+    storageFeedback(key, 'Could not save some data. Check browser storage and try again.');
+    return false;
+  }
+}
+function fieldError(section, message = '') {
+  const el = document.getElementById(section + '-error');
+  el.textContent = message;
+  el.hidden = !message;
+}
+function macroText(f) {
+  return (f.protein == null ? 'Protein unknown' : escapeHTML(f.protein) + 'g protein') +
+    ' · ' + (f.calories == null ? 'Calories unknown' : escapeHTML(f.calories) + ' cal');
+}
+function newFoodId() {
+  return globalThis.crypto?.randomUUID?.() || 'food-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+}
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let goals = load('fl_goals', { protein: 0, calories: 0, weight: 0 });
@@ -701,18 +746,18 @@ const pillVisible = { protein: true, calories: true, weight: true };
 // activeLogDate tracks which day the food list shows
 let activeLogDate = todayKey();
 // Always read foodLog fresh from storage to avoid stale cache across sessions
-function getFoodLog() { return load('fl_food_' + activeLogDate, []); }
+function getFoodLog(date = activeLogDate) { return FuelData.migrateFoodLog(load('fl_food_' + date, []), date); }
 let foodLog = getFoodLog();
 
 // ── Recent foods ──────────────────────────────────────────────────────────────
-// Stored as array of {name, protein, calories}, most recent first, max 5 unique names
+// Stored as array of {name, protein, calories}, most recent first, max 10 unique names
 function getRecentFoods() { return load('fl_recent', []); }
 function saveRecentFood(item) {
   let recents = getRecentFoods();
   recents = recents.filter(r => r.name.toLowerCase() !== item.name.toLowerCase());
   recents.unshift({ name: item.name, protein: item.protein, calories: item.calories });
   recents = recents.slice(0, 10);
-  save('fl_recent', recents);
+  return save('fl_recent', recents);
 }
 
 function getOrCreateDropdown() {
@@ -755,8 +800,8 @@ function renderRecentDropdown() {
   dd.innerHTML = recents.map((r, i) => `
     <div class="recent-item" onclick="selectRecent(${i})">
       <div>
-        <div class="recent-item-name">${r.name}</div>
-        <div class="recent-item-macros">${r.protein}g protein${r.calories ? ' · ' + r.calories + ' cal' : ''}</div>
+        <div class="recent-item-name">${escapeHTML(r.name)}</div>
+        <div class="recent-item-macros">${macroText(r)}</div>
       </div>
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 7h10M7 2l5 5-5 5"/></svg>
     </div>`).join('');
@@ -764,9 +809,10 @@ function renderRecentDropdown() {
 
 function selectRecent(i) {
   const r = getRecentFoods()[i];
+  if (!r) return;
   document.getElementById('food-name').value = r.name;
-  document.getElementById('food-protein').value = r.protein || '';
-  document.getElementById('food-calories').value = r.calories || '';
+  document.getElementById('food-protein').value = r.protein ?? '';
+  document.getElementById('food-calories').value = r.calories ?? '';
   getOrCreateDropdown().classList.remove('open');
   document.getElementById('food-protein').focus();
 }
@@ -785,15 +831,25 @@ window.addEventListener('resize', () => { if (getOrCreateDropdown().classList.co
 // ── Header date ───────────────────────────────────────────────────────────────
 const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const months2 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const now = new Date();
-document.getElementById('header-date').textContent = `${days[now.getDay()]}, ${months2[now.getMonth()]} ${now.getDate()}`;
+let lastToday = todayKey();
+function renderHeaderDate() {
+  const now = new Date();
+  document.getElementById('header-date').textContent = `${days[now.getDay()]}, ${months2[now.getMonth()]} ${now.getDate()}`;
+}
+renderHeaderDate();
 
 // ── Date picker init ──────────────────────────────────────────────────────────
 const foodDateInput = document.getElementById('food-date');
 foodDateInput.value = todayKey();
 foodDateInput.max = todayKey();
 foodDateInput.addEventListener('change', () => {
-  const chosen = foodDateInput.value || todayKey();
+  const chosen = foodDateInput.value;
+  if (!FuelData.validLogDate(chosen, todayKey())) {
+    fieldError('food', 'Choose a valid date, today or earlier.');
+    foodDateInput.value = activeLogDate;
+    return;
+  }
+  fieldError('food');
   activeLogDate = chosen;
   foodLog = getFoodLog();
   renderFoodList();
@@ -809,25 +865,27 @@ function updateLogDateBadge() {
 
 // ── Metrics ───────────────────────────────────────────────────────────────────
 function getTotals() {
-  const log = getFoodLog();
-  return log.reduce((a, f) => ({ protein: a.protein + f.protein, calories: a.calories + f.calories }), { protein: 0, calories: 0 });
+  return FuelData.summarize(foodLog);
+}
+function displayTotal(known, missing, count) {
+  return !count || missing === count ? '—' : Math.round(known) + (missing ? '+' : '');
 }
 
 function renderMetrics() {
   const t = getTotals();
   const lastW = weightLog.length ? weightLog[weightLog.length - 1].weight : null;
-  const pPct = goals.protein ? Math.min(100, Math.round(t.protein / goals.protein * 100)) : 0;
-  const cPct = goals.calories ? Math.min(100, Math.round(t.calories / goals.calories * 100)) : 0;
+  const pPct = goals.protein ? Math.min(100, Math.max(0, Math.round(t.knownProtein / goals.protein * 100))) : 0;
+  const cPct = goals.calories ? Math.min(100, Math.max(0, Math.round(t.knownCalories / goals.calories * 100))) : 0;
   document.getElementById('metrics-grid').innerHTML = `
     <div class="metric-card">
       <div class="metric-label">Protein</div>
-      <div class="metric-value">${Math.round(t.protein)}<span class="metric-unit">g</span></div>
+      <div class="metric-value">${displayTotal(t.knownProtein, t.missingProtein, t.count)}<span class="metric-unit">g</span></div>
       ${goals.protein ? `<div class="metric-goal">of ${goals.protein}g</div>` : '<div class="metric-goal">set a goal</div>'}
       ${goals.protein ? `<div class="progress-track"><div class="progress-fill" style="width:${pPct}%;background:var(--green);"></div></div>` : ''}
     </div>
     <div class="metric-card">
       <div class="metric-label">Calories</div>
-      <div class="metric-value">${Math.round(t.calories)}</div>
+      <div class="metric-value">${displayTotal(t.knownCalories, t.missingCalories, t.count)}</div>
       ${goals.calories ? `<div class="metric-goal">of ${goals.calories}</div>` : '<div class="metric-goal">set a goal</div>'}
       ${goals.calories ? `<div class="progress-track"><div class="progress-fill" style="width:${cPct}%;background:var(--blue);"></div></div>` : ''}
     </div>
@@ -836,6 +894,13 @@ function renderMetrics() {
       <div class="metric-value">${lastW ? lastW.toFixed(1) : '—'}<span class="metric-unit">${lastW ? 'lb' : ''}</span></div>
       ${goals.weight && lastW ? `<div class="metric-goal">goal ${goals.weight}lb</div>` : '<div class="metric-goal">not logged</div>'}
     </div>`;
+  if (t.missingProtein || t.missingCalories) {
+    const note = document.createElement('p');
+    note.className = 'metric-goal';
+    note.style.gridColumn = '1 / -1';
+    note.textContent = 'Some nutrition values are unknown; totals marked + are partial.';
+    document.getElementById('metrics-grid').appendChild(note);
+  }
 }
 
 // ── Food log ──────────────────────────────────────────────────────────────────
@@ -848,11 +913,12 @@ function renderFoodList() {
   el.innerHTML = foodLog.map((f, i) => `
     <div class="food-item">
       <div>
-        <div class="food-name">${f.name}${f.qty ? ` <span style="font-size:12px;color:var(--text3);font-weight:400;">×${f.qty}</span>` : ''}</div>
-        <div class="food-macros">${f.protein}g protein${f.calories ? ' · ' + f.calories + ' cal' : ''}</div>
+        <div class="food-name">${escapeHTML(f.name)}${f.qty ? ` <span style="font-size:12px;color:var(--text3);font-weight:400;">×${f.qty}</span>` : ''}</div>
+        <div class="food-macros">${macroText(f)}</div>
       </div>
-      <button class="btn-ghost" onclick="removeFood(${i})">Remove</button>
+      <button class="btn-ghost" data-food-id="${escapeHTML(f.id)}">Remove</button>
     </div>`).join('');
+  el.querySelectorAll('[data-food-id]').forEach(btn => btn.addEventListener('click', () => removeFood(btn.dataset.foodId)));
 }
 
 // ── Quantity counter ──────────────────────────────────────────────────────────
@@ -867,20 +933,28 @@ function resetQty() {
 }
 
 function addFood() {
+  refreshToday();
+  fieldError('food');
   const name = document.getElementById('food-name').value.trim();
-  const protein = parseFloat(document.getElementById('food-protein').value) || 0;
-  const calories = parseFloat(document.getElementById('food-calories').value) || 0;
-  const date = document.getElementById('food-date').value || todayKey();
-  if (!name) { document.getElementById('food-name').focus(); return; }
-
-  const qty = foodQty;
-  // Load the correct day's log, add, save
+  const date = foodDateInput.value;
+  if (!name) { fieldError('food', 'Enter a food name.'); document.getElementById('food-name').focus(); return; }
+  if (!FuelData.validLogDate(date, todayKey())) { fieldError('food', 'Choose a valid date, today or earlier.'); return; }
+  let values;
+  try {
+    const p = document.getElementById('food-protein'), c = document.getElementById('food-calories');
+    if (p.validity.badInput || c.validity.badInput) throw new Error('Invalid input');
+    values = FuelData.foodValues(p.value, c.value, foodQty);
+  } catch {
+    fieldError('food', 'Enter nonnegative calories or protein (or both), and a valid quantity. Leave unknown values blank.');
+    return;
+  }
+  const next = [...getFoodLog(date), { id: newFoodId(), name, protein: values.totalProtein, calories: values.totalCalories, qty: foodQty > 1 ? foodQty : undefined }];
+  if (!save('fl_food_' + date, next)) { fieldError('food', 'Food was not saved. Your input is still here; try again.'); return; }
   activeLogDate = date;
-  foodLog = getFoodLog();
-  foodLog.push({ name, protein: Math.round(protein * qty * 10) / 10, calories: Math.round(calories * qty), qty: qty > 1 ? qty : undefined });
-  save('fl_food_' + activeLogDate, foodLog);
-  saveRecentFood({ name, protein, calories });
-
+  foodLog = next;
+  if (!saveRecentFood({ name, protein: values.protein, calories: values.calories })) {
+    fieldError('food', 'Food saved, but recent foods could not be updated.');
+  }
   document.getElementById('food-name').value = '';
   document.getElementById('food-protein').value = '';
   document.getElementById('food-calories').value = '';
@@ -893,9 +967,13 @@ function addFood() {
   renderIntakeChart();
 }
 
-function removeFood(i) {
-  foodLog.splice(i, 1);
-  save('fl_food_' + activeLogDate, foodLog);
+function removeFood(id) {
+  const fresh = getFoodLog();
+  if (!fresh.some(f => f.id === id)) { foodLog = fresh; renderFoodList(); renderMetrics(); return; }
+  const next = fresh.filter(f => f.id !== id);
+  if (!save('fl_food_' + activeLogDate, next)) { fieldError('food', 'Food was not removed. Try again.'); return; }
+  fieldError('food');
+  foodLog = next;
   renderFoodList();
   renderMetrics();
   renderIntakeChart();
@@ -903,17 +981,10 @@ function removeFood(i) {
 
 // ── Build historical daily totals from localStorage ───────────────────────────
 function getDailyTotals(days) {
-  const result = [];
-  const today = new Date();
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    const log = load('fl_food_' + key, []);
-    const totals = log.reduce((a, f) => ({ protein: a.protein + f.protein, calories: a.calories + f.calories }), { protein: 0, calories: 0 });
-    result.push({ date: key, protein: totals.protein, calories: totals.calories });
-  }
-  return result;
+  return FuelData.dateRange(todayKey(), days).map(date => {
+    const totals = FuelData.summarize(load('fl_food_' + date, []));
+    return { date, ...totals };
+  });
 }
 
 // ── Intake trend chart (Log page) ─────────────────────────────────────────────
@@ -938,7 +1009,7 @@ function renderIntakeChart() {
   const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const data = getDailyTotals(intakeRangeDays);
   const labels = data.map(d => fmtDate(d.date));
-  const hasData = data.some(d => d.protein > 0 || d.calories > 0);
+  const hasData = data.some(d => d.protein !== null || d.calories !== null);
 
   if (intakeChart) { intakeChart.destroy(); intakeChart = null; }
 
@@ -957,39 +1028,40 @@ function renderIntakeChart() {
   const datasets = [
     {
       label: 'Protein (g)',
-      data: data.map(d => d.protein || null),
+      data: data.map(d => d.protein),
       borderColor: isDark ? '#2bc492' : '#1D9E75',
       backgroundColor: 'transparent',
       borderWidth: 2, pointRadius: 3,
       pointBackgroundColor: isDark ? '#2bc492' : '#1D9E75',
-      tension: 0.35, yAxisID: 'yProtein', spanGaps: true
+      tension: 0.35, yAxisID: 'yProtein', spanGaps: false
     },
     {
       label: 'Calories',
-      data: data.map(d => d.calories || null),
+      data: data.map(d => d.calories),
       borderColor: isDark ? '#5498e8' : '#2874c8',
       backgroundColor: 'transparent',
       borderWidth: 2, pointRadius: 3,
       pointBackgroundColor: isDark ? '#5498e8' : '#2874c8',
-      tension: 0.35, yAxisID: 'yCalories', spanGaps: true
+      tension: 0.35, yAxisID: 'yCalories', spanGaps: false
     }
   ];
 
   if (goals.protein) datasets.push({
-    label: 'Protein goal',
+    label: 'Current protein goal',
     data: data.map(() => goals.protein),
     borderColor: isDark ? 'rgba(43,196,146,0.45)' : 'rgba(29,158,117,0.45)',
     borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0,
     yAxisID: 'yProtein', spanGaps: true
   });
   if (goals.calories) datasets.push({
-    label: 'Calorie goal',
+    label: 'Current calorie goal',
     data: data.map(() => goals.calories),
     borderColor: isDark ? 'rgba(84,152,232,0.45)' : 'rgba(40,116,200,0.45)',
     borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0,
     yAxisID: 'yCalories', spanGaps: true
   });
 
+  if (typeof Chart === 'undefined') { ctx.fillStyle = isDark ? '#f0efe9' : '#1a1a18'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Chart unavailable offline', canvas.width / 2, 80); return; }
   intakeChart = new Chart(ctx, {
     type: 'line',
     data: { labels, datasets },
@@ -1044,7 +1116,7 @@ function renderOverviewChart() {
   weightLog.forEach(w => { weightMap[w.date] = w.weight; });
 
   const labels = dailyData.map(d => fmtDate(d.date));
-  const hasAny = dailyData.some(d => d.protein > 0 || d.calories > 0) || weightLog.length > 0;
+  const hasAny = dailyData.some(d => d.protein !== null || d.calories !== null) || weightLog.length > 0;
 
   if (overviewChart) { overviewChart.destroy(); overviewChart = null; }
 
@@ -1061,15 +1133,15 @@ function renderOverviewChart() {
   const datasets = [];
 
   if (pillVisible.protein) {
-    datasets.push({ label: 'Protein (g)', data: dailyData.map(d => d.protein || null), borderColor: isDark ? '#2bc492' : '#1D9E75', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 3, pointBackgroundColor: isDark ? '#2bc492' : '#1D9E75', tension: 0.35, spanGaps: true, yAxisID: 'yLeft' });
-    if (goals.protein) datasets.push({ label: 'Protein goal', data: dailyData.map(() => goals.protein), borderColor: isDark ? 'rgba(43,196,146,0.4)' : 'rgba(29,158,117,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: true, yAxisID: 'yLeft' });
+    datasets.push({ label: 'Protein (g)', data: dailyData.map(d => d.protein), borderColor: isDark ? '#2bc492' : '#1D9E75', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 3, pointBackgroundColor: isDark ? '#2bc492' : '#1D9E75', tension: 0.35, spanGaps: false, yAxisID: 'yLeft' });
+    if (goals.protein) datasets.push({ label: 'Current protein goal', data: dailyData.map(() => goals.protein), borderColor: isDark ? 'rgba(43,196,146,0.4)' : 'rgba(29,158,117,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: true, yAxisID: 'yLeft' });
     scales.yLeft = { position: 'left', grid: { color: gridColor }, ticks: { color: isDark ? '#2bc492' : '#1D9E75', font: { size: 10, family: 'DM Mono' }, maxTicksLimit: 5 }, grace: '10%' };
   }
 
   if (pillVisible.calories) {
     const axisId = pillVisible.protein ? 'yRight' : 'yLeft';
-    datasets.push({ label: 'Calories', data: dailyData.map(d => d.calories || null), borderColor: isDark ? '#5498e8' : '#2874c8', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 3, pointBackgroundColor: isDark ? '#5498e8' : '#2874c8', tension: 0.35, spanGaps: true, yAxisID: axisId });
-    if (goals.calories) datasets.push({ label: 'Calorie goal', data: dailyData.map(() => goals.calories), borderColor: isDark ? 'rgba(84,152,232,0.4)' : 'rgba(40,116,200,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: true, yAxisID: axisId });
+    datasets.push({ label: 'Calories', data: dailyData.map(d => d.calories), borderColor: isDark ? '#5498e8' : '#2874c8', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 3, pointBackgroundColor: isDark ? '#5498e8' : '#2874c8', tension: 0.35, spanGaps: false, yAxisID: axisId });
+    if (goals.calories) datasets.push({ label: 'Current calorie goal', data: dailyData.map(() => goals.calories), borderColor: isDark ? 'rgba(84,152,232,0.4)' : 'rgba(40,116,200,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: true, yAxisID: axisId });
     const calAxis = { grid: { color: pillVisible.protein ? 'transparent' : gridColor, drawOnChartArea: !pillVisible.protein }, ticks: { color: isDark ? '#5498e8' : '#2874c8', font: { size: 10, family: 'DM Mono' }, maxTicksLimit: 5 }, grace: '10%' };
     if (pillVisible.protein) { calAxis.position = 'right'; scales.yRight = calAxis; } else { calAxis.position = 'left'; scales.yLeft = calAxis; }
   }
@@ -1078,7 +1150,7 @@ function renderOverviewChart() {
     const weightData = dailyData.map(d => weightMap[d.date] != null ? weightMap[d.date] : null);
     const wAxisId = (!pillVisible.protein && !pillVisible.calories) ? 'yLeft' : 'yWeight';
     datasets.push({ label: 'Weight (lbs)', data: weightData, borderColor: isDark ? '#e09a2a' : '#b87314', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 3, pointBackgroundColor: isDark ? '#e09a2a' : '#b87314', tension: 0.35, spanGaps: true, yAxisID: wAxisId });
-    if (goals.weight) datasets.push({ label: 'Weight goal', data: dailyData.map(() => goals.weight), borderColor: isDark ? 'rgba(224,154,42,0.4)' : 'rgba(184,115,20,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: true, yAxisID: wAxisId });
+    if (goals.weight) datasets.push({ label: 'Current weight goal', data: dailyData.map(() => goals.weight), borderColor: isDark ? 'rgba(224,154,42,0.4)' : 'rgba(184,115,20,0.4)', borderWidth: 1.5, borderDash: [5,4], pointRadius: 0, spanGaps: true, yAxisID: wAxisId });
     const wAxis = { ticks: { color: isDark ? '#e09a2a' : '#b87314', font: { size: 10, family: 'DM Mono' }, maxTicksLimit: 5 }, grid: { color: gridColor, drawOnChartArea: !pillVisible.protein && !pillVisible.calories }, grace: '10%' };
     if (!pillVisible.protein && !pillVisible.calories) { wAxis.position = 'left'; scales.yLeft = wAxis; } else { wAxis.position = 'right'; scales.yWeight = wAxis; }
   }
@@ -1092,6 +1164,7 @@ function renderOverviewChart() {
     return;
   }
 
+  if (typeof Chart === 'undefined') { ctx.fillStyle = isDark ? '#f0efe9' : '#1a1a18'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Chart unavailable offline', canvas.width / 2, 80); return; }
   overviewChart = new Chart(ctx, {
     type: 'line', data: { labels, datasets },
     options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false } }, scales }
@@ -1139,14 +1212,9 @@ function renderWeightChart() {
   // Build a full date grid for the selected range, null where no entry exists
   const weightMap = {};
   weightLog.forEach(w => { weightMap[w.date] = w.weight; });
-  const grid = [];
-  const today = new Date();
-  for (let i = weightRangeDays - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    grid.push({ date: key, weight: weightMap[key] != null ? weightMap[key] : null });
-  }
+  const grid = FuelData.dateRange(todayKey(), weightRangeDays).map(date => ({
+    date, weight: weightMap[date] != null ? weightMap[date] : null
+  }));
 
   const hasData = grid.some(g => g.weight !== null);
   if (weightChart) { weightChart.destroy(); weightChart = null; }
@@ -1189,6 +1257,7 @@ function renderWeightChart() {
     });
   }
 
+  if (typeof Chart === 'undefined') { ctx.fillStyle = isDark ? '#f0efe9' : '#1a1a18'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Chart unavailable offline', canvas.width / 2, 80); return; }
   weightChart = new Chart(ctx, {
     type: 'line',
     data: { labels: grid.map(g => fmtDate(g.date)), datasets },
@@ -1206,14 +1275,18 @@ function renderWeightChart() {
 }
 
 function addWeight() {
-  const val = parseFloat(document.getElementById('weight-input').value);
-  if (!val || val < 50 || val > 700) return;
-  const date = document.getElementById('weight-date').value || todayKey();
-  const idx = weightLog.findIndex(w => w.date === date);
-  if (idx >= 0) weightLog[idx].weight = val;
-  else weightLog.push({ date, weight: val });
-  weightLog.sort((a, b) => a.date.localeCompare(b.date));
-  save('fl_weight', weightLog);
+  refreshToday();
+  fieldError('weight');
+  let val;
+  try { val = FuelData.numberInput(document.getElementById('weight-input').value, { min: 50, max: 700 }); }
+  catch { fieldError('weight', 'Enter a valid weight between 50 and 700 lbs.'); return; }
+  const date = weightDateInput.value;
+  if (!FuelData.validLogDate(date, todayKey())) { fieldError('weight', 'Choose a valid date, today or earlier.'); return; }
+  const next = load('fl_weight', []).filter(w => w.date !== date);
+  next.push({ date, weight: val });
+  next.sort((a, b) => a.date.localeCompare(b.date));
+  if (!save('fl_weight', next)) { fieldError('weight', 'Weight was not saved. Try again.'); return; }
+  weightLog = next;
   document.getElementById('weight-input').value = '';
   renderWeightList(); renderWeightChart(); renderMetrics();
 }
@@ -1226,11 +1299,21 @@ function loadGoalsForm() {
 }
 
 function saveGoals() {
-  goals.protein = parseFloat(document.getElementById('goal-protein').value) || 0;
-  goals.calories = parseFloat(document.getElementById('goal-calories').value) || 0;
-  goals.weight = parseFloat(document.getElementById('goal-weight').value) || 0;
-  save('fl_goals', goals);
+  fieldError('goal');
   const msg = document.getElementById('saved-msg');
+  msg.classList.remove('show');
+  let next;
+  try {
+    next = { ...load('fl_goals', {}) };
+    for (const key of ['protein', 'calories', 'weight']) {
+      const el = document.getElementById('goal-' + key);
+      if (el.validity.badInput) throw new Error('Invalid input');
+      next[key] = FuelData.numberInput(el.value, { optional: true }) ?? 0;
+    }
+    if (next.weight && (next.weight < 50 || next.weight > 700)) throw new Error('Invalid weight');
+  } catch { fieldError('goal', 'Enter valid nonnegative goals, or leave blank to unset. Weight must be 50–700 lbs if set.'); return; }
+  if (!save('fl_goals', next)) { fieldError('goal', 'Goals were not saved. Try again.'); return; }
+  goals = next;
   msg.classList.add('show');
   setTimeout(() => msg.classList.remove('show'), 2000);
   renderMetrics(); renderOverviewChart(); renderIntakeChart();
@@ -1242,6 +1325,7 @@ function switchSection(name, btn) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('section-' + name).classList.add('active');
   btn.classList.add('active');
+  refreshToday();
   if (name === 'weight') renderWeightChart();
   if (name === 'goals') { loadGoalsForm(); renderOverviewChart(); }
   if (name === 'log') renderIntakeChart();
@@ -1255,6 +1339,29 @@ document.getElementById('weight-input').addEventListener('keydown', e => { if (e
 const weightDateInput = document.getElementById('weight-date');
 weightDateInput.value = todayKey();
 weightDateInput.max = todayKey();
+
+// Keep today's default current, without moving an intentionally selected past day.
+function refreshToday() {
+  const today = todayKey();
+  if (today === lastToday) return;
+  if (activeLogDate === lastToday) {
+    activeLogDate = today;
+    foodDateInput.value = today;
+  }
+  if (weightDateInput.value === lastToday) weightDateInput.value = today;
+  lastToday = today;
+  foodDateInput.max = today;
+  weightDateInput.max = today;
+  foodLog = getFoodLog();
+  renderHeaderDate(); updateLogDateBadge(); renderFoodList(); renderMetrics();
+  if (document.getElementById('section-log').classList.contains('active')) renderIntakeChart();
+  if (document.getElementById('section-weight').classList.contains('active')) renderWeightChart();
+  if (document.getElementById('section-goals').classList.contains('active')) renderOverviewChart();
+}
+window.addEventListener('focus', refreshToday);
+window.addEventListener('pageshow', refreshToday);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshToday(); });
+setInterval(refreshToday, 30000);
 
 updateLogDateBadge();
 renderMetrics();
