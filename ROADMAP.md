@@ -15,7 +15,7 @@ This roadmap records the agreed six-branch plan. Each phase starts from the late
 | 3 | `feature/food-logging` | Merged | [PR #4](https://github.com/jrt258/fuel_log/pull/4) |
 | 4 | `feature/chart-data` | Merged | [PR #5](https://github.com/jrt258/fuel_log/pull/5) |
 | 5 | `feature/trends-screen` | Merged | [PR #6](https://github.com/jrt258/fuel_log/pull/6) |
-| 6 | `feature/ios-polish` | Implemented; awaiting PR merge | [Review branch](https://github.com/jrt258/fuel_log/compare/main...feature/ios-polish) |
+| 6 | `feature/ios-polish` | Implemented; awaiting PR merge | [PR #7](https://github.com/jrt258/fuel_log/pull/7) |
 
 **Next checkpoint:** Review and merge the Phase 6 PR, then perform the final manual iPhone checks. All six planned phases are implemented; the roadmap is complete only after the final merge.
 
