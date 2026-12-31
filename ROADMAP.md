@@ -14,7 +14,7 @@ This roadmap records the agreed six-branch plan. Each phase starts from the late
 | 2 | `feature/today-screen` | Merged | [PR #3](https://github.com/jrt258/fuel_log/pull/3) |
 | 3 | `feature/food-logging` | Merged | [PR #4](https://github.com/jrt258/fuel_log/pull/4) |
 | 4 | `feature/chart-data` | Merged | [PR #5](https://github.com/jrt258/fuel_log/pull/5) |
-| 5 | `feature/trends-screen` | Implemented; awaiting PR merge | [Review branch](https://github.com/jrt258/fuel_log/compare/main...feature/trends-screen) |
+| 5 | `feature/trends-screen` | Implemented; awaiting PR merge | [PR #6](https://github.com/jrt258/fuel_log/pull/6) |
 | 6 | `feature/ios-polish` | Planned | — |
 
 **Next checkpoint:** Review and merge the Phase 5 PR. Begin Phase 6 only after merge and owner authorization.
